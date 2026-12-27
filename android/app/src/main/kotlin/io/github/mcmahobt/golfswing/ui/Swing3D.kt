@@ -136,24 +136,37 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
 
 @Composable
 private fun BodyDialog(start: BodyProfile?, onDone: (BodyProfile?) -> Unit) {
-    var cm by remember { mutableStateOf(start?.let { (it.heightM * 100).toInt().toString() } ?: "") }
-    var kg by remember { mutableStateOf(start?.let { it.weightKg.toInt().toString() } ?: "") }
+    // Shown in US units; stored in metres and kilograms.
+    val startIn = start?.let { Math.round(it.heightM / 0.0254f) }
+    var ft by remember { mutableStateOf(startIn?.let { (it / 12).toString() } ?: "") }
+    var inch by remember { mutableStateOf(startIn?.let { (it % 12).toString() } ?: "") }
+    var lb by remember { mutableStateOf(start?.let { Math.round(it.weightKg / 0.45359237f).toString() } ?: "") }
     var female by remember { mutableStateOf(start?.female ?: false) }
-    val h = cm.toFloatOrNull()
-    val w = kg.toFloatOrNull()
-    val ok = h != null && h in 120f..220f && w != null && w in 35f..200f
+    val f = ft.toIntOrNull()
+    val i = if (inch.isEmpty()) 0 else inch.toIntOrNull()
+    val w = lb.toIntOrNull()
+    val totalIn = if (f != null && i != null && i in 0..11) f * 12 + i else null
+    val ok = totalIn != null && totalIn in 48..90 && w != null && w in 70..450
     AlertDialog(
         onDismissRequest = { onDone(null) },
         title = { Text("Your body") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sets the 3D scale and the body's shape. Stays on this phone.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        ft, { ft = it.filter(Char::isDigit).take(1) }, label = { Text("Height (ft)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        inch, { inch = it.filter(Char::isDigit).take(2) }, label = { Text("(in)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 OutlinedTextField(
-                    cm, { cm = it.filter(Char::isDigit).take(3) }, label = { Text("Height (cm)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
-                )
-                OutlinedTextField(
-                    kg, { kg = it.filter(Char::isDigit).take(3) }, label = { Text("Weight (kg)") },
+                    lb, { lb = it.filter(Char::isDigit).take(3) }, label = { Text("Weight (lb)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,7 +176,7 @@ private fun BodyDialog(start: BodyProfile?, onDone: (BodyProfile?) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = ok, onClick = { onDone(BodyProfile(h!! / 100f, w!!, female)) }) { Text("Save") }
+            TextButton(enabled = ok, onClick = { onDone(BodyProfile(totalIn!! * 0.0254f, w!! * 0.45359237f, female)) }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
     )
