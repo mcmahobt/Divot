@@ -72,9 +72,11 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
             var waited = 0
             while (rec.latestPtsUs < tUs + AFTER_US && waited < 4000) { delay(50); waited += 50 }
             val confirmed = body?.confirms(tUs)
-            if (confirmed == false && !keepUnconfirmed) {
-                Log.i(TAG, "Impact ignored: body check saw no swing")
-                status = "Heard a sound but saw no swing. Ignored."
+            // Brief: save only when body motion confirms the swing.
+            if (confirmed != true && !keepUnconfirmed) {
+                val why = if (confirmed == false) "saw no swing" else "could not see the body"
+                Log.i(TAG, "Impact ignored: $why")
+                status = "Heard a sound but $why. Ignored."
                 return
             }
             val dir = File(context.getExternalFilesDir(null), "captured").apply { mkdirs() }

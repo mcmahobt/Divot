@@ -164,10 +164,20 @@ is measured (target under 30 s, a guess).
   preview about 10 times a second (Full model; swing = hands >= 0.7 torso
   above hips in the 2.5 s before, <= 0.5 near impact). Saves 3.5 s before
   to 1.5 s after impact into Android/data/<package>/files/captured.
-  UNTESTED: built and installed, mic permission granted, then the phone
-  dropped off Wi-Fi debugging before any log was read (cause unknown;
-  check for overheating or a freeze first). Captured clips are not yet
-  cleaned up after review.
+  First run on the phone: encoder c2.qti.avc.encoder accepts 240 fps with
+  operating rate; camera frame times use the monotonic clock (System.
+  nanoTime); mic source falls back to voice recognition (UNPROCESSED not
+  offered); sound timestamp 4 ms after the event; saved clip valid at 240
+  fps; app memory about 240 MB. The mic's start-up pop triggered a false
+  save, so the first 1.5 s is now ignored, and a clip is now saved only
+  when the body check confirms a swing (or the testing switch is on).
+  The picture was black that run (phone likely lying flat), so the body
+  check and real impact sounds are still untested. Captured clips are not
+  yet cleaned up after review. The earlier lost connection was the phone
+  leaving home Wi-Fi, not a crash.
+- adb over Wi-Fi: if the IP:port connect is refused, `adb kill-server`
+  then `adb devices` may reconnect by itself through mDNS
+  (adb-R5CT32JGS4Z-...).
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it

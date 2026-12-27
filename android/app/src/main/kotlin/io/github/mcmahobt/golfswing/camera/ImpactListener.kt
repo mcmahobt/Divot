@@ -67,7 +67,10 @@ class ImpactListener(
                 val p = peak / 32768f
                 level = max(p, level * 0.9f)
                 val ratio = p / background
-                if (p > 0.15f && ratio > 6f) {
+                // Ignore the first 1.5 s: the microphone starts with a pop, and the background level is still unknown.
+                val warmedUp = framesRead > rate * 3L / 2
+                if (!warmedUp) background = max(background, p)
+                if (warmedUp && p > 0.15f && ratio > 6f) {
                     val frame = framesRead + at
                     Log.i(TAG, String.format("Loud sound: peak %.2f, %.1fx background", p, ratio))
                     if (frame - lastTriggerFrame > rate * 3L && rec.getTimestamp(ts, timebase) == AudioRecord.SUCCESS) {
