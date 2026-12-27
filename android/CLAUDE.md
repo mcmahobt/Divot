@@ -149,9 +149,12 @@ is measured (target under 30 s, a guess).
   S22 offers third-party apps via Camera2. Normal video: 30 fps max at 720p,
   1080p and 4K (no 60 fps). Constrained high-speed mode: 120 and 240 fps at
   1920x1080 and 1280x720 (1920x824 up to 120), on back cameras 0 (main) and
-  2 (ultra-wide) and the front cameras. A 5 s test recorder
-  (camera/TestRecorder.kt) is built but no clip recorded yet, so the real
-  timing in an app-recorded 240 fps file is untested. Test files go to
+  2 (ultra-wide) and the front cameras. Test recording (camera/
+  TestRecorder.kt) at 240 fps 1920x1080, dim living room: 1123 frames in
+  4.68 s, every gap 4.14 to 4.18 ms (true 240.0 fps, no dropped frames),
+  H.264 about 59 Mbit/s (34 MB for 4.7 s), rotation tag 90 so it plays
+  upright. ffprobe agrees. Picture usable but dark and grainy indoors.
+  Recording started about 0.3 s after the tap. Test files go to
   Android/data/<package>/files/camera_test. Launch from adb with
   --ez camera_test true.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
