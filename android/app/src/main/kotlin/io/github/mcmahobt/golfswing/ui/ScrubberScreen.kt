@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.remember
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.swing.Swing
 import androidx.compose.foundation.Image
@@ -101,7 +103,16 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
         contentAlignment = Alignment.Center,
     ) {
         val f = vm.frame
-        if (f != null) {
+        val done = vm.tracking as? TrackingState.Done
+        if (done != null && vm.show3D) {
+            val trail = remember(done, vm.selectedSwing) {
+                val s = vm.swings.getOrNull(vm.selectedSwing)
+                val from = s?.events?.address ?: s?.start ?: 0
+                val to = s?.events?.finish ?: s?.end ?: -1
+                if (to >= from) done.result.poses.slice(from..to) else emptyList()
+            }
+            Pose3DView(vm.currentPose, trail, Modifier.fillMaxSize())
+        } else if (f != null) {
             Image(
                 bitmap = f,
                 contentDescription = "Video frame ${vm.frameIndex + 1}",
@@ -114,6 +125,12 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
             }
         } else {
             CircularProgressIndicator()
+        }
+        if (done != null) {
+            FilledTonalButton(
+                onClick = { vm.show3D = !vm.show3D },
+                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+            ) { Text(if (vm.show3D) "Video" else "3D") }
         }
     }
 

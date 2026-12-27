@@ -68,6 +68,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     var tracking by mutableStateOf<TrackingState>(TrackingState.Idle)
         private set
     var showSkeleton by mutableStateOf(true)
+    var show3D by mutableStateOf(false)
 
     private var trackJob: Job? = null
     private var source: FrameSource? = null

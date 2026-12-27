@@ -4,9 +4,10 @@ shows it in rotatable 3D, and reviews it against pro data.
 Status: step 1 in progress. Done: import, real frame timestamps, frame
 scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay,
 automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
-Save/Discard per swing with club choice and "Discard all the rest".
+Save/Discard per swing with club choice and "Discard all the rest",
+rough 3D view (raw world landmarks, turns around the golfer only).
 Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection,
-rough 3D, measurements, time-per-swing on a real 240 fps clip, a list of
+measurements, time-per-swing on a real 240 fps clip, a list of
 saved swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
@@ -128,6 +129,12 @@ is measured (target under 30 s, a guess).
   run-as: discarded folders gone, saved clip valid (2.7 s, 81 frames, audio).
   Test clip 1: about 1.4 MB clip + 116 KB data per swing; writing it took
   about 0.1 s; time per swing 7.0 to 7.5 s (whole-clip tracking).
+- Rough 3D (ui/Pose3DView.kt): Compose Canvas, MediaPipe world landmarks
+  as-is (no cleanup yet), hands path through the selected swing, floor grid
+  at foot level. User asked: rotate only around the golfer at a fixed,
+  slightly raised height (no overhead tilt). Drag sideways turns, pinch
+  zooms, double-tap returns to the camera view. S22: draws in 1 to 2 ms;
+  while turning, median 15 ms per screen frame, 2 to 3% janky.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it
