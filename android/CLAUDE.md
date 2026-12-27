@@ -157,6 +157,17 @@ is measured (target under 30 s, a guess).
   Recording started about 0.3 s after the tap. Test files go to
   Android/data/<package>/files/camera_test. Launch from adb with
   --ez camera_test true.
+- Hands-free (camera/HandsFreeSession.kt, "Record" button): 240 fps
+  1080p rolling buffer in memory (7 s, MediaCodec, 1 s keyframes), impact
+  sound via AudioRecord (UNPROCESSED source if offered; trigger: peak > 0.15
+  and > 6x background, 3 s cooldown), body check from PixelCopy of the
+  preview about 10 times a second (Full model; swing = hands >= 0.7 torso
+  above hips in the 2.5 s before, <= 0.5 near impact). Saves 3.5 s before
+  to 1.5 s after impact into Android/data/<package>/files/captured.
+  UNTESTED: built and installed, mic permission granted, then the phone
+  dropped off Wi-Fi debugging before any log was read (cause unknown;
+  check for overheating or a freeze first). Captured clips are not yet
+  cleaned up after review.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it

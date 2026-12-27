@@ -69,7 +69,7 @@ fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onCamera) { Text("Camera") }
+                TextButton(onClick = onCamera) { Text("Record") }
                 Button(onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }) { Text("Import video") }

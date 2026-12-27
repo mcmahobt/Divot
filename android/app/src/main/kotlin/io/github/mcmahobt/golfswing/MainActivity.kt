@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.mcmahobt.golfswing.ui.AppTheme
 import io.github.mcmahobt.golfswing.ui.CameraTestScreen
+import io.github.mcmahobt.golfswing.ui.HandsFreeScreen
 import io.github.mcmahobt.golfswing.ui.ScrubberScreen
 import io.github.mcmahobt.golfswing.ui.ScrubberViewModel
 
@@ -27,17 +28,29 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openFromIntent(intent)
         setContent {
             AppTheme {
-                if (showCamera) {
-                    BackHandler { showCamera = false }
-                    CameraTestScreen(
-                        onBack = { showCamera = false },
-                        onRecorded = { file ->
-                            showCamera = false
-                            viewModel.open(Uri.fromFile(file))
-                        },
-                    )
-                } else {
-                    ScrubberScreen(viewModel, onCamera = { showCamera = true })
+                when (screen) {
+                    Screen.SPEED_TEST -> {
+                        BackHandler { screen = Screen.HANDS_FREE }
+                        CameraTestScreen(
+                            onBack = { screen = Screen.HANDS_FREE },
+                            onRecorded = { file ->
+                                screen = Screen.MAIN
+                                viewModel.open(Uri.fromFile(file))
+                            },
+                        )
+                    }
+                    Screen.HANDS_FREE -> {
+                        BackHandler { screen = Screen.MAIN }
+                        HandsFreeScreen(
+                            onBack = { screen = Screen.MAIN },
+                            onSpeedTest = { screen = Screen.SPEED_TEST },
+                            onOpen = { file ->
+                                screen = Screen.MAIN
+                                viewModel.open(Uri.fromFile(file))
+                            },
+                        )
+                    }
+                    Screen.MAIN -> ScrubberScreen(viewModel, onCamera = { screen = Screen.HANDS_FREE })
                 }
             }
         }
@@ -48,12 +61,14 @@ class MainActivity : ComponentActivity() {
         openFromIntent(intent)
     }
 
-    private var showCamera by mutableStateOf(false)
+    private enum class Screen { MAIN, HANDS_FREE, SPEED_TEST }
+    private var screen by mutableStateOf(Screen.MAIN)
 
     /** A video shared or opened from Gallery (or sent by adb while testing). */
     private fun openFromIntent(intent: Intent?) {
-        // For testing from the PC: adb ... --ez camera_test true
-        if (intent?.getBooleanExtra("camera_test", false) == true) showCamera = true
+        // For testing from the PC: adb ... --ez camera_test true / --ez hands_free true
+        if (intent?.getBooleanExtra("camera_test", false) == true) screen = Screen.SPEED_TEST
+        if (intent?.getBooleanExtra("hands_free", false) == true) screen = Screen.HANDS_FREE
         val uri: Uri? = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND ->
