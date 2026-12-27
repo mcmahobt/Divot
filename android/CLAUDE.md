@@ -206,5 +206,17 @@ is measured (target under 30 s, a guess).
   (adb-R5CT32JGS4Z-...).
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
-- Still needed: a real Samsung Slow motion clip from the S22, to see how it
-  stores 240 fps timing.
+- Real Samsung Slow motion clip (S22, range, 2026-12-27, irons and
+  hybrids, about 2 min real time): 1920x1080 rot 90, 28,058 frames, 1.4 GB.
+  Timestamps are STRETCHED to 30 fps (935.9 s playback); the file carries
+  captureFps=240 (container says 30). Real time = file time x 30/240.
+  Two odd gaps: 1.1 s after frame 0, and 300 ms (about 37 ms real) at
+  823 s. The app does not yet rescale time, so tempo would be 8x wrong,
+  and tracking all 28k frames would take about 12 min: needs the coarse
+  scan. Original stays in the phone's DCIM/Camera.
+  Range session clips (phone DCIM/Camera, all Slow motion, same format,
+  no dropped frames except the gap after frame 0): 20261227_153352 mixed
+  irons and hybrids (28,058 frames), _153917 7-iron x5 (26,177),
+  _154235 9-iron about 5 (27,405), _155311 5-iron x5 (36,993).
+  Golfer backlit by sky (body dark). Camera app closes itself when idle;
+  reopening starts in Photo mode.
