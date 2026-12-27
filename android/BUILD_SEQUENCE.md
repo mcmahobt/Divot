@@ -1,4 +1,4 @@
-# Build sequence (Android)
+﻿# Build sequence (Android)
 
 Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
@@ -11,7 +11,7 @@ Last updated: 2026-12-27.
 - [x] Samsung Slow motion read at true 240 fps (real time, not 8x slow)
 - [x] Body tracking with skeleton overlay
 - [x] Finds swings by itself in a long clip (7-iron clip: 5 of 5)
-- [~] Finder tried on the other 3 range clips (9-iron, 5-iron, mixed)
+- [ ] Finder tried on the other 3 range clips (9-iron, 5-iron, mixed)
 - [x] Skeleton holds through the downswing on a range clip (7-iron swing 2:
       body in 67 of 67 downswing frames, joints on the body by eye)
 - [x] Swing moments (address, top, impact, finish) checked by eye on frames
