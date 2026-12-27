@@ -7,8 +7,8 @@ automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
 Save/Discard per swing with club choice and "Discard all the rest",
 rough 3D view (raw world landmarks, turns around the golfer only),
 body measurements per swing (Numbers view, saved in swing.json).
-Samsung Slow motion time fix and coarse scan for long clips are done
-(see Findings). Not done in step 1: putt/chip detection, a list of saved
+Step 1 sign-off met on 2026-12-27 (see BUILD_SEQUENCE.md). Not done in
+step 1: putt/chip detection, a list of saved
 swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
@@ -29,6 +29,8 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 - Do what you can yourself: installs, builds, pushing to the phone, logs.
   Ask before large installs or system changes.
 - Be concise. No em dashes. Say when something is untested or a guess.
+- Keep android/BUILD_SEQUENCE.md current. Every time a step in it is
+  finished, tell me which one and where we stand overall.
 - Phone: Galaxy S22 Ultra (SM-S908U, Android 16, One UI 8). Connected by
   wireless debugging; the port changes after a restart or Wi-Fi change.
   PC: Windows 11, for building only.
@@ -241,5 +243,13 @@ is measured (target under 30 s, a guess).
   ms/frame on CPU); picture conversion in Kotlin about 12 ms/frame.
   Ideas: GPU delegate, fewer candidates in pass 1.
   Tempo, 5 swings: backswing 0.42 to 0.48 s, downswing 0.26 to 0.32 s,
-  ratio 1.3 to 1.9 : 1 (event times not yet checked by eye). Ratios moved
-  by up to 0.1 between runs at different picture sizes.
+  ratio 1.3 to 1.9 : 1. Ratios moved by up to 0.1 between runs at
+  different picture sizes.
+  GPU delegate (pose/PoseTracker.kt, CPU fallback): pose about 17 ms/frame
+  vs 30 on CPU, but GPU start-up takes about 2.2 s, so the scan now uses
+  one tracker per pass. Faster YUV conversion loop. Whole 7-iron clip
+  141 s, 28 s per swing (under the 30 s target). Same 5 swings.
+  Checked by eye (swing 2, joints drawn on frames with ffmpeg): address,
+  top, impact (clubhead at ball) and finish all look right; body found in
+  all 67 downswing frames, wrist visibility min 0.55. Step 1 signed off.
+  Hands-free body check now also runs on the GPU (untested there).

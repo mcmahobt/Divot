@@ -125,11 +125,12 @@ object ScanRun {
             var done = sampleIdx.size
             val swings = ArrayList<IntRange>()
             val t2 = SystemClock.elapsedRealtime()
+            val checker = PoseTracker(context, model)
             for (w in windows) {
                 val idxs = (w.first..w.last step every).toList()
                 val want = idxs.map { info.frameTimesUs[it] }.toHashSet()
                 val sparse = arrayOfNulls<PoseFrame>(idxs.size)
-                track(context, model, reader, info, w, { it in want }, job) { idx, p ->
+                track(context, model, reader, checker, info, w, { it in want }, job) { idx, p ->
                     val k = (idx - w.first) / every
                     if (k in sparse.indices) sparse[k] = p
                     done++
@@ -143,6 +144,7 @@ object ScanRun {
                     swings.add(a..b)
                 }
             }
+            checker.close()
             val checkMs = SystemClock.elapsedRealtime() - t2
             Log.i(TAG, String.format(Locale.US, "Scan pass 2: %d candidates checked at %d fps in %.1f s, %d swings", windows.size, Math.round(info.realFps / every), checkMs / 1000.0, swings.size))
 
@@ -156,13 +158,15 @@ object ScanRun {
             }
             val fineFrames = merged.sumOf { it.last - it.first + 1 }
             total = done + fineFrames
+            val fine = PoseTracker(context, model)
             for (w in merged) {
-                track(context, model, reader, info, w, { true }, job) { idx, p ->
+                track(context, model, reader, fine, info, w, { true }, job) { idx, p ->
                     poses[idx] = p
                     done++
                     if (done % 16 == 0) onProgress(done, total)
                 }.also { decodeMs += it.first; poseMs += it.second }
             }
+            fine.close()
             val windowsOut = merged
             val totalMs = SystemClock.elapsedRealtime() - start
             Log.i(TAG, String.format(Locale.US, "Scan totals: decode %.1f s (pass 2 file %.1f s, convert %.1f s), pose %.1f s", decodeMs / 1000.0, reader.feedMs / 1000.0, reader.convertMs / 1000.0, poseMs / 1000.0))
@@ -182,6 +186,7 @@ object ScanRun {
         context: Context,
         model: PoseModel,
         reader: KeyframeReader,
+        tracker: PoseTracker,
         info: VideoInfo,
         range: IntRange,
         keep: (Long) -> Boolean,
@@ -190,22 +195,17 @@ object ScanRun {
     ): Pair<Long, Long> {
         var dMs = 0L
         var pMs = 0L
-        PoseTracker(context, model).use { tracker ->
-            var lastTs = -1L
-            var t0 = SystemClock.elapsedRealtime()
-            reader.readRange(info.frameTimesUs[range.first], info.frameTimesUs[range.last], keep) { fileUs, bmp ->
-                if (job != null && !job.isActive) throw CancellationException()
-                dMs += SystemClock.elapsedRealtime() - t0
-                val idx = indexAtFileTime(info, fileUs)
-                var ts = info.realTimesUs[idx] / 1000
-                if (ts <= lastTs) ts = lastTs + 1
-                lastTs = ts
-                val t1 = SystemClock.elapsedRealtime()
-                val p = tracker.detect(bmp, ts)
-                pMs += SystemClock.elapsedRealtime() - t1
-                onPose(idx, p)
-                t0 = SystemClock.elapsedRealtime()
-            }
+        var t0 = SystemClock.elapsedRealtime()
+        reader.readRange(info.frameTimesUs[range.first], info.frameTimesUs[range.last], keep) { fileUs, bmp ->
+            if (job != null && !job.isActive) throw CancellationException()
+            dMs += SystemClock.elapsedRealtime() - t0
+            val idx = indexAtFileTime(info, fileUs)
+            val ts = info.realTimesUs[idx] / 1000
+            val t1 = SystemClock.elapsedRealtime()
+            val p = if (ts > tracker.lastTs) tracker.detect(bmp, ts) else null
+            pMs += SystemClock.elapsedRealtime() - t1
+            onPose(idx, p)
+            t0 = SystemClock.elapsedRealtime()
         }
         return dMs to pMs
     }

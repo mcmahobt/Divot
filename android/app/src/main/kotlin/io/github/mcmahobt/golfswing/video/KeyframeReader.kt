@@ -147,26 +147,38 @@ class KeyframeReader(
         val uRow = uP.rowStride; val uPix = uP.pixelStride
         val vRow = vP.rowStride; val vPix = vP.pixelStride
         val rot = ((rotationDegrees % 360) + 360) % 360
+        // Output index = base + i * di + j * dj, so the picture comes out upright.
+        val base: Int; val di: Int; val dj: Int
+        when (rot) {
+            90 -> { base = sh - 1; di = ow; dj = -1 }
+            180 -> { base = (sh - 1) * ow + (sw - 1); di = -1; dj = -ow }
+            270 -> { base = (sw - 1) * ow; di = -ow; dj = 1 }
+            else -> { base = 0; di = 1; dj = ow }
+        }
+        val left = crop.left
+        val top = crop.top
         for (j in 0 until sh) {
-            val sy = crop.top + j * step
+            val sy = top + j * step
+            val yRowOff = sy * yRow
+            val cy = sy shr 1
+            val uRowOff = cy * uRow
+            val vRowOff = cy * vRow
+            var o = base + j * dj
             for (i in 0 until sw) {
-                val sx = crop.left + i * step
-                val y = (yB[sy * yRow + sx * yPix].toInt() and 0xff) - 16
-                val cx = sx / 2; val cy = sy / 2
-                val u = (uB[cy * uRow + cx * uPix].toInt() and 0xff) - 128
-                val v = (vB[cy * vRow + cx * vPix].toInt() and 0xff) - 128
-                val yy = 1192 * maxOf(y, 0)
-                val r = ((yy + 1634 * v) shr 10).coerceIn(0, 255)
-                val g = ((yy - 833 * v - 400 * u) shr 10).coerceIn(0, 255)
-                val b = ((yy + 2066 * u) shr 10).coerceIn(0, 255)
-                // Place the pixel in the upright picture.
-                val o = when (rot) {
-                    90 -> i * ow + (sh - 1 - j)
-                    180 -> (sh - 1 - j) * ow + (sw - 1 - i)
-                    270 -> (sw - 1 - i) * ow + j
-                    else -> j * ow + i
-                }
+                val sx = left + i * step
+                val cx = sx shr 1
+                val y = (yB[yRowOff + sx * yPix].toInt() and 0xff) - 16
+                val u = (uB[uRowOff + cx * uPix].toInt() and 0xff) - 128
+                val v = (vB[vRowOff + cx * vPix].toInt() and 0xff) - 128
+                val yy = 1192 * (if (y < 0) 0 else y)
+                var r = (yy + 1634 * v) shr 10
+                var g = (yy - 833 * v - 400 * u) shr 10
+                var b = (yy + 2066 * u) shr 10
+                if (r < 0) r = 0 else if (r > 255) r = 255
+                if (g < 0) g = 0 else if (g > 255) g = 255
+                if (b < 0) b = 0 else if (b > 255) b = 255
                 out[o] = (0xff shl 24) or (r shl 16) or (g shl 8) or b
+                o += di
             }
         }
     }

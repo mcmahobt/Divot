@@ -1,0 +1,76 @@
+# Build sequence (Android)
+
+Where we stand against the brief. Updated whenever a step is finished.
+[x] done and checked on the phone, [~] built but not fully checked,
+[ ] not started. "You" = a step only you can do.
+
+Last updated: 2026-12-27.
+
+## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
+- [x] Import a clip, real frame timestamps, frame scrubber
+- [x] Samsung Slow motion read at true 240 fps (real time, not 8x slow)
+- [x] Body tracking with skeleton overlay
+- [x] Finds swings by itself in a long clip (7-iron clip: 5 of 5)
+- [~] Finder tried on the other 3 range clips (9-iron, 5-iron, mixed)
+- [x] Skeleton holds through the downswing on a range clip (7-iron swing 2:
+      body in 67 of 67 downswing frames, joints on the body by eye)
+- [x] Swing moments (address, top, impact, finish) checked by eye on frames
+      (one swing so far)
+- [x] Manual "mark swing here"
+- [x] Save/Discard with club choice, "Discard all the rest", Discard deletes
+- [x] Rough 3D view that turns around the golfer
+- [x] Measurements recorded per swing (tempo, posture, etc.)
+- [x] Time per swing under 30 s: 28 s (7-iron clip, 5 swings in 141 s, GPU)
+- [ ] List of saved swings to reopen later
+- [ ] Offer to delete the original video (needs a different file picker)
+
+Step 1 sign-off test (from the brief): import a real 240 fps clip, swings
+found without help, skeleton holds through the downswing, 3D turns
+smoothly, Discard deletes, time per swing measured.
+All six met on 2026-12-27 with the 7-iron range clip. Open extras: saved
+swings list, delete original, finder on the other 3 range clips.
+
+## Step 2. Hands-free recording
+- [x] Phone's real camera limits for other apps (240 fps at 1080p works)
+- [x] 240 fps rolling buffer, saves seconds before and after impact
+- [x] Impact sound trigger (tested with claps)
+- [ ] Body check confirms a real swing (never tested with a real swing)
+- [ ] You: one range test with real swings using the Record button
+
+## Step 3. 3D cleanup and scaled body
+- [x] Smoothing, fixed limb lengths, hands on the grip, feet planted
+- [x] Height sets the scale (Your body: ft, in, lb)
+- [x] Guessed joints shown faded; mannequin sized from height, weight, sex
+- [ ] Joint limits
+- [ ] Known club length (needs step 4)
+- [ ] You: say whether the 3D is good enough (last answer: needs changes;
+      units done, orange line must follow the clubhead, needs step 4)
+
+## Step 4. Clubhead path (irons first)
+- [x] Clubhead marking tool on the phone
+- [x] Range footage filmed (4 clips, about 20 iron swings)
+- [ ] You: mark about 700 frames (now practical: clips open fast)
+- [ ] Check the licence of the detector software before using it
+- [ ] Train a small detector, put it on the phone
+- [ ] Tracker that fills frames the detector misses
+- [ ] Clubhead path drawn in video and 3D (replaces the hands path)
+- [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
+- [ ] Club path, plane and over-the-top measured from the clubhead
+
+## Step 5. Review against pro data (irons first)
+- [ ] Check golfdb licence and video rights
+- [ ] Run pro down-the-line swings through this same app pipeline
+- [ ] Pro ranges per club type (never invented; my number alone if none)
+- [ ] Review screen: measurement, pro range, confidence, why, one fix;
+      biggest one or two issues first
+
+## Step 6. Other clubs, then putting
+- [ ] You: film driver and woods/hybrids sets
+- [ ] Check finder, clubhead and review on those clubs
+- [ ] Putt and chip detection (hands never get high)
+- [ ] Putting path measurement and a source for pro putting data
+
+## Overall
+Step 1 signed off (extras left: saved swings list, delete original). Step 2 built, waiting
+on a real-swing test. Step 3 mostly built. Step 4 is the next big piece
+and starts with your marking. Steps 5 and 6 not started.
