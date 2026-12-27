@@ -13,13 +13,25 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mcmahobt.golfswing.pose.PoseFrame
+import io.github.mcmahobt.golfswing.pose.PoseModel
+import io.github.mcmahobt.golfswing.pose.TrackResult
+import io.github.mcmahobt.golfswing.pose.TrackRun
 import io.github.mcmahobt.golfswing.video.FrameSource
+import java.util.Locale
 import io.github.mcmahobt.golfswing.video.VideoInfo
 import io.github.mcmahobt.golfswing.video.VideoProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+sealed interface TrackingState {
+    data object Idle : TrackingState
+    data class Running(val model: PoseModel, val done: Int, val total: Int) : TrackingState
+    data class Done(val result: TrackResult) : TrackingState
+    data class Failed(val message: String) : TrackingState
+}
 
 sealed interface ScreenState {
     data object Empty : ScreenState
@@ -39,6 +51,12 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     var frameDecodeMs by mutableLongStateOf(0L)
         private set
 
+    var poseModel by mutableStateOf(PoseModel.FULL)
+    var tracking by mutableStateOf<TrackingState>(TrackingState.Idle)
+        private set
+    var showSkeleton by mutableStateOf(true)
+
+    private var trackJob: Job? = null
     private var source: FrameSource? = null
     private var loadJob: Job? = null
     private var frameJob: Job? = null
@@ -50,6 +68,8 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     fun open(uri: Uri) {
         loadJob?.cancel()
         frameJob?.cancel()
+        trackJob?.cancel()
+        tracking = TrackingState.Idle
         state = ScreenState.Loading
         frame = null
         loadJob = viewModelScope.launch {
@@ -81,6 +101,41 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun step(delta: Int) = seekTo(frameIndex + delta)
+
+    /** Pose for the frame on screen, if tracking has finished. */
+    val currentPose: PoseFrame?
+        get() = (tracking as? TrackingState.Done)?.result?.poses?.getOrNull(frameIndex)
+
+    fun trackBody() {
+        val info = (state as? ScreenState.Loaded)?.info ?: return
+        val model = poseModel
+        trackJob?.cancel()
+        tracking = TrackingState.Running(model, 0, info.frameCount)
+        trackJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    TrackRun.run(getApplication(), info, model) { done, total ->
+                        tracking = TrackingState.Running(model, done, total)
+                    }
+                }
+            }
+            result.onSuccess { r ->
+                Log.i(
+                    TAG,
+                    String.format(
+                        Locale.US,
+                        "Tracked model=%s frames=%d body=%d decodeMs=%d poseMs=%d (%.1f/frame) totalMs=%d",
+                        r.model, r.poses.size, r.framesWithBody, r.decodeMs, r.poseMs, r.poseMsPerFrame, r.totalMs,
+                    ),
+                )
+                tracking = TrackingState.Done(r)
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) return@onFailure
+                Log.e(TAG, "Tracking failed", e)
+                tracking = TrackingState.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
 
     private fun showFrame(info: VideoInfo, index: Int) {
         frameJob?.cancel()

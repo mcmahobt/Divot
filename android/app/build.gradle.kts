@@ -1,3 +1,5 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -18,10 +20,17 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        // Galaxy S22 Ultra and every recent phone are arm64. Keeps the app small.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures {
         compose = true
+    }
+
+    // MediaPipe memory-maps its model files, so they must stay uncompressed.
+    androidResources {
+        noCompress += "task"
     }
 }
 
@@ -31,4 +40,34 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.mediapipe.tasks.vision)
 }
+
+// Pose models are downloaded at build time (Apache 2.0, from Google) and kept
+// out of Git so the repo stays small.
+val poseModels = mapOf(
+    "pose_landmarker_full.task" to
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+    "pose_landmarker_heavy.task" to
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task",
+)
+val assetsDir = layout.projectDirectory.dir("src/main/assets")
+
+val downloadPoseModels by tasks.registering {
+    outputs.files(poseModels.keys.map { assetsDir.file(it) })
+    doLast {
+        poseModels.forEach { (name, url) ->
+            val file = assetsDir.file(name).asFile
+            if (!file.exists()) {
+                file.parentFile.mkdirs()
+                val tmp = File(file.path + ".part")
+                URI(url).toURL().openStream().use { input ->
+                    tmp.outputStream().use { input.copyTo(it) }
+                }
+                tmp.renameTo(file)
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(downloadPoseModels) }

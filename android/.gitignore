@@ -6,6 +6,9 @@ local.properties
 *.iml
 captures/
 .cxx/
+# Downloaded by the build.
+*.task
+*.part
 # Never commit real swing video.
 *.mp4
 *.mov

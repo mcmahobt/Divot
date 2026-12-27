@@ -1,7 +1,8 @@
 # Golf Swing Analyzer (Android)
 Phone app that imports or films a golf swing, tracks body and clubhead,
 shows it in rotatable 3D, and reviews it against pro data.
-Status: step 1 in progress. Done: import, real frame timestamps, frame scrubber.
+Status: step 1 in progress. Done: import, real frame timestamps, frame
+scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay.
 
 ## Repo
 - Home: my fork github.com/mcmahobt/Divot. Remote "upstream" is my friend's
@@ -101,5 +102,13 @@ is measured (target under 30 s, a guess).
   29.76 fps from timestamps but the container claims 30.0. Gaps 18.9 to
   53.4 ms. One full swing, then a second setup with no swing. The app's
   timestamps match ffprobe exactly.
+- Pose on test clip 1, CPU, S22 Ultra: Full 25 ms/frame (7.8 s for 252
+  frames), Heavy 46 ms/frame (13.5 s). Both found the body in all frames.
+  Heavy looked closer at impact (eyeballed, not measured). Decoding all
+  frames took about 1.2 s. At 240 fps, a whole 8 s clip would be roughly
+  1,900 frames, so to meet the 30 s target only track about 1 s either side
+  of each swing (estimate). GPU delegate not tried yet.
+- Pose models are downloaded by the build into app/src/main/assets (gitignored).
+  APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it
   stores 240 fps timing.

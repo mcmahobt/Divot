@@ -3,7 +3,16 @@ package io.github.mcmahobt.golfswing.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import io.github.mcmahobt.golfswing.pose.PoseFrame
+import io.github.mcmahobt.golfswing.pose.PoseModel
+import io.github.mcmahobt.golfswing.pose.PoseTracker
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +84,7 @@ fun ScrubberScreen(vm: ScrubberViewModel) {
 @Composable
 private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
     TimingCard(info)
+    TrackingControls(vm)
 
     Box(
         modifier = Modifier
@@ -90,6 +100,10 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,
             )
+            val pose = vm.currentPose
+            if (pose != null && vm.showSkeleton) {
+                SkeletonOverlay(pose, f.width, f.height, Modifier.fillMaxSize())
+            }
         } else {
             CircularProgressIndicator()
         }
@@ -126,6 +140,93 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
         OutlinedButton(onClick = { vm.step(-1) }) { Text("-1") }
         OutlinedButton(onClick = { vm.step(1) }) { Text("+1") }
         OutlinedButton(onClick = { vm.step(10) }) { Text("+10") }
+    }
+}
+
+@Composable
+private fun TrackingControls(vm: ScrubberViewModel) {
+    val t = vm.tracking
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PoseModel.entries.forEach { m ->
+            FilterChip(
+                selected = vm.poseModel == m,
+                onClick = { vm.poseModel = m },
+                label = { Text(m.label) },
+                enabled = t !is TrackingState.Running,
+            )
+        }
+        Button(onClick = { vm.trackBody() }, enabled = t !is TrackingState.Running) {
+            Text("Track body")
+        }
+        if (t is TrackingState.Done) {
+            FilterChip(
+                selected = vm.showSkeleton,
+                onClick = { vm.showSkeleton = !vm.showSkeleton },
+                label = { Text("Skeleton") },
+            )
+        }
+    }
+    when (t) {
+        TrackingState.Idle -> {}
+        is TrackingState.Running -> {
+            LinearProgressIndicator(
+                progress = { if (t.total > 0) t.done.toFloat() / t.total else 0f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Tracking with ${t.model.label}: ${t.done} of ${t.total} frames")
+        }
+        is TrackingState.Done -> {
+            val r = t.result
+            Text(
+                String.format(
+                    Locale.US,
+                    "%s: body found in %d of %d frames. %.1f s total (pose %.0f ms per frame, decode %.1f s)",
+                    r.model.label, r.framesWithBody, r.poses.size, r.totalMs / 1000.0,
+                    r.poseMsPerFrame, r.decodeMs / 1000.0,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        is TrackingState.Failed -> Text(
+            "Tracking failed: ${t.message}",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+/** Draws the pose over an image shown with ContentScale.Fit. Unsure joints fade out. */
+@Composable
+private fun SkeletonOverlay(pose: PoseFrame, imageW: Int, imageH: Int, modifier: Modifier) {
+    Canvas(modifier) {
+        val scale = minOf(size.width / imageW, size.height / imageH)
+        val w = imageW * scale
+        val h = imageH * scale
+        val left = (size.width - w) / 2
+        val top = (size.height - h) / 2
+        fun pt(i: Int) = Offset(left + pose.x[i] * w, top + pose.y[i] * h)
+        fun alpha(v: Float) = (v.coerceIn(0f, 1f) * 0.85f + 0.15f)
+        PoseTracker.BONES.forEach { (a, b) ->
+            if (a < pose.x.size && b < pose.x.size) {
+                val v = minOf(pose.visibility[a], pose.visibility[b])
+                drawLine(
+                    color = Color(0xFF39FF88).copy(alpha = alpha(v)),
+                    start = pt(a),
+                    end = pt(b),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+        for (i in 11 until pose.x.size) {
+            drawCircle(
+                color = Color(0xFFFFD84D).copy(alpha = alpha(pose.visibility[i])),
+                radius = 3.5.dp.toPx(),
+                center = pt(i),
+            )
+        }
     }
 }
 
