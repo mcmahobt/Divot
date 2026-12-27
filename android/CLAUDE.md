@@ -181,6 +181,16 @@ is measured (target under 30 s, a guess).
   frames (copies, bodies found, brightness). Captured clips are not
   yet cleaned up after review. The earlier lost connection was the phone
   leaving home Wi-Fi, not a crash.
+- Step 3 started (pose/Cleanup3D.kt, ui/Swing3D.kt): for the selected
+  swing, two-way One Euro smoothing (time-based), fixed limb lengths
+  (median over visible frames), hands pulled onto the grip (wrists within
+  10 cm, elbows re-solved to keep arm lengths), feet held where they were
+  at address, height from the "Your body" setting sets the scale (kept in
+  app settings on the phone only). Joints moved more than 8 cm are faded.
+  3D view has Raw / Cleaned / Body and a Full screen mode; Body draws a
+  mannequin with limb widths from height, BMI and sex (widths are guesses).
+  Test clip 1: 81 frames cleaned in 57 ms; height estimated from the
+  skeleton 1.62 m (unchecked). Not done: joint limits, club length.
 - adb over Wi-Fi: if the IP:port connect is refused, `adb kill-server`
   then `adb devices` may reconnect by itself through mDNS
   (adb-R5CT32JGS4Z-...).

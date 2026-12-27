@@ -1,0 +1,170 @@
+package io.github.mcmahobt.golfswing.ui
+
+import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import io.github.mcmahobt.golfswing.pose.BodyProfile
+import io.github.mcmahobt.golfswing.pose.BodyProfileStore
+import io.github.mcmahobt.golfswing.pose.Cleanup3D
+import io.github.mcmahobt.golfswing.video.VideoInfo
+import java.util.Locale
+
+private enum class Look(val label: String) { RAW("Raw"), CLEANED("Cleaned"), BODY("Body") }
+
+/** 3D view of the selected swing: raw model output, cleaned skeleton, or scaled mannequin. */
+@Composable
+fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
+    val context = LocalContext.current
+    var profile by remember { mutableStateOf(BodyProfileStore.load(context)) }
+    var look by remember { mutableStateOf(Look.BODY) }
+    var asking by remember { mutableStateOf(false) }
+    val s = vm.swings.getOrNull(vm.selectedSwing)
+    val from = s?.start ?: 0
+    val to = s?.end ?: -1
+
+    val cleaned = remember(done, vm.selectedSwing, profile) {
+        if (to < from) return@remember null
+        val t0 = System.nanoTime()
+        val raw = done.result.poses.slice(from..to)
+        val times = info.frameTimesUs.copyOfRange(from, to + 1)
+        val addr = ((s?.events?.address ?: from) - from).coerceIn(0, raw.size - 1)
+        val r = Cleanup3D.clean(raw, times, addr, profile)
+        Log.i(
+            "SwingTiming",
+            String.format(
+                Locale.US, "3D cleanup: %d frames in %.1f ms, scale %.2f, height from body %.2f m",
+                raw.size, (System.nanoTime() - t0) / 1e6, r.scale, r.estimatedHeightM,
+            ),
+        )
+        r.asPoses(raw)
+    }
+    val trailFrom = (s?.events?.address ?: from) - from
+    val trailTo = (s?.events?.finish ?: to) - from
+    val i = vm.frameIndex - from
+    val inSwing = cleaned != null && i in cleaned.indices
+
+    val (pose, trail) = if (look == Look.RAW || !inSwing) {
+        val raw = if (to >= from) done.result.poses.slice((from + trailFrom)..(from + trailTo)) else emptyList()
+        vm.currentPose to raw
+    } else {
+        cleaned!![i] to cleaned.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(cleaned.size - 1))
+    }
+    val body = if (look == Look.BODY && inSwing) profile ?: BodyProfile(1.75f, 75f, false) else null
+    val label = when {
+        look == Look.RAW || !inSwing -> "Raw 3D"
+        look == Look.CLEANED -> "Cleaned 3D"
+        profile == null -> "Body (average size: tap Your body)"
+        else -> "Body"
+    }
+
+    var full by remember { mutableStateOf(false) }
+    val controls: @Composable () -> Unit = {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Look.entries.forEach { l ->
+                FilterChip(selected = look == l, onClick = { look = l }, label = { Text(l.label) })
+            }
+            TextButton(onClick = { asking = true }) { Text("Your body") }
+            if (!full) TextButton(onClick = { full = true }) { Text("Full screen") }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label)
+        controls()
+    }
+    if (full) {
+        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().padding(8.dp)) {
+                    Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label)
+                    controls()
+                    if (to > from) {
+                        Slider(
+                            value = vm.frameIndex.coerceIn(from, to).toFloat(),
+                            onValueChange = { vm.seekTo(it.toInt()) },
+                            valueRange = from.toFloat()..to.toFloat(),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { vm.step(-1) }) { Text("-1") }
+                        OutlinedButton(onClick = { vm.step(1) }) { Text("+1") }
+                        Button(onClick = { full = false }) { Text("Close") }
+                    }
+                }
+            }
+        }
+    }
+    if (asking) {
+        BodyDialog(profile, onDone = { p ->
+            asking = false
+            if (p != null) { BodyProfileStore.save(context, p); profile = p }
+        })
+    }
+}
+
+@Composable
+private fun BodyDialog(start: BodyProfile?, onDone: (BodyProfile?) -> Unit) {
+    var cm by remember { mutableStateOf(start?.let { (it.heightM * 100).toInt().toString() } ?: "") }
+    var kg by remember { mutableStateOf(start?.let { it.weightKg.toInt().toString() } ?: "") }
+    var female by remember { mutableStateOf(start?.female ?: false) }
+    val h = cm.toFloatOrNull()
+    val w = kg.toFloatOrNull()
+    val ok = h != null && h in 120f..220f && w != null && w in 35f..200f
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text("Your body") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sets the 3D scale and the body's shape. Stays on this phone.")
+                OutlinedTextField(
+                    cm, { cm = it.filter(Char::isDigit).take(3) }, label = { Text("Height (cm)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                )
+                OutlinedTextField(
+                    kg, { kg = it.filter(Char::isDigit).take(3) }, label = { Text("Weight (kg)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !female, onClick = { female = false }, label = { Text("Male") })
+                    FilterChip(selected = female, onClick = { female = true }, label = { Text("Female") })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ok, onClick = { onDone(BodyProfile(h!! / 100f, w!!, female)) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Cancel") } },
+    )
+}

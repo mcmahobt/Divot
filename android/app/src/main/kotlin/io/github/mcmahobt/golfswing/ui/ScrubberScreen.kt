@@ -112,13 +112,7 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
             val s = vm.swings.getOrNull(vm.selectedSwing)
             MeasurementsPanel(s, s?.let { vm.measurements[it] }, Modifier.fillMaxSize())
         } else if (done != null && vm.view == FrameView.THREE_D) {
-            val trail = remember(done, vm.selectedSwing) {
-                val s = vm.swings.getOrNull(vm.selectedSwing)
-                val from = s?.events?.address ?: s?.start ?: 0
-                val to = s?.events?.finish ?: s?.end ?: -1
-                if (to >= from) done.result.poses.slice(from..to) else emptyList()
-            }
-            Pose3DView(vm.currentPose, trail, Modifier.fillMaxSize())
+            Swing3D(vm, done, info)
         } else if (f != null) {
             Image(
                 bitmap = f,

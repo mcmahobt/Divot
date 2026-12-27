@@ -22,15 +22,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mcmahobt.golfswing.pose.BodyProfile
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseTracker
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Rough 3D view of MediaPipe's world landmarks (metres, centred on the hips,
@@ -39,7 +43,13 @@ import kotlin.math.sin
  * [trail] is the hands' path through the selected swing, drawn faintly.
  */
 @Composable
-fun Pose3DView(pose: PoseFrame?, trail: List<PoseFrame?>, modifier: Modifier = Modifier) {
+fun Pose3DView(
+    pose: PoseFrame?,
+    trail: List<PoseFrame?>,
+    modifier: Modifier = Modifier,
+    body: BodyProfile? = null,
+    label: String = "Rough 3D",
+) {
     var yaw by remember { mutableFloatStateOf(0.6f) }
     // Fixed viewing height, slightly above eye level. Only turning around the golfer is allowed.
     val pitch = 0.15f
@@ -63,9 +73,14 @@ fun Pose3DView(pose: PoseFrame?, trail: List<PoseFrame?>, modifier: Modifier = M
         ) {
             val t0 = System.nanoTime()
             val cy = cos(yaw); val sy = sin(yaw); val cp = cos(pitch); val sp = sin(pitch)
-            val scale = min(size.width, size.height) * 0.52f * zoom
+            // Fit a person (about 2 m with arms up) below the buttons in the top corner, feet near the bottom.
+            val floorY = pose?.let { p -> (27..32).maxOf { p.worldY[it] } } ?: 0.9f
+            val top = 56.dp.toPx(); val bottom = 22.dp.toPx()
+            val avail = size.height - top - bottom
+            val scale = min(size.width / 1.6f, avail / 2.0f) * zoom
             val camDist = 4f
-            val center = Offset(size.width / 2, size.height * 0.48f)
+            val feetY = top + avail * 0.97f
+            val center = Offset(size.width / 2, feetY - floorY * scale)
 
             // Rotate about the vertical axis (yaw), then tilt (pitch), then perspective.
             fun project(x: Float, y: Float, z: Float): Pair<Offset, Float> {
@@ -78,7 +93,6 @@ fun Pose3DView(pose: PoseFrame?, trail: List<PoseFrame?>, modifier: Modifier = M
             }
 
             // Ground grid at foot level (lowest heel or toe this frame).
-            val floorY = pose?.let { p -> (27..32).maxOf { p.worldY[it] } } ?: 0.9f
             val grid = Color(0x33FFFFFF)
             for (k in -4..4) {
                 val a = k * 0.25f
@@ -100,7 +114,9 @@ fun Pose3DView(pose: PoseFrame?, trail: List<PoseFrame?>, modifier: Modifier = M
             }
             if (started) drawPath(path, Color(0x88FFB74D), style = Stroke(width = 4f))
 
-            if (pose != null) {
+            if (pose != null && body != null) {
+                drawMannequin(pose, body, ::project, scale, camDist)
+            } else if (pose != null) {
                 val pts = Array(pose.worldX.size) { project(pose.worldX[it], pose.worldY[it], pose.worldZ[it]) }
                 // Far bones first so near ones draw on top. Nearer is brighter.
                 PoseTracker.BONES
@@ -121,16 +137,79 @@ fun Pose3DView(pose: PoseFrame?, trail: List<PoseFrame?>, modifier: Modifier = M
             }
             drawUs.longValue = (System.nanoTime() - t0) / 1000
         }
-        DrawTime(drawUs, Modifier.align(Alignment.TopStart).padding(8.dp))
+        // Below the Video/Numbers buttons, which sit in the top corner.
+        DrawTime(drawUs, label, Modifier.align(Alignment.BottomStart).padding(6.dp))
     }
 }
 
+/**
+ * Body drawn as rounded limbs, widths scaled from height, weight and sex.
+ * Widths are rough guesses for an average adult, not measured. Faded where the app is guessing.
+ */
+private fun DrawScope.drawMannequin(
+    p: PoseFrame,
+    b: BodyProfile,
+    project: (Float, Float, Float) -> Pair<Offset, Float>,
+    scale: Float,
+    camDist: Float,
+) {
+    val pts = Array(p.worldX.size) { project(p.worldX[it], p.worldY[it], p.worldZ[it]) }
+    val build = sqrt((b.bmi / 22f).coerceIn(0.7f, 1.8f)) * (b.heightM / 1.75f)
+    val hipW = if (b.female) 1.1f else 1f
+    val armW = if (b.female) 0.88f else 1f
+    // (from, to, width in metres)
+    val parts = listOf(
+        Triple(11, 13, 0.095f * armW), Triple(13, 15, 0.075f * armW),
+        Triple(12, 14, 0.095f * armW), Triple(14, 16, 0.075f * armW),
+        Triple(23, 25, 0.155f * hipW), Triple(25, 27, 0.105f),
+        Triple(24, 26, 0.155f * hipW), Triple(26, 28, 0.105f),
+        Triple(27, 31, 0.08f), Triple(28, 32, 0.08f),
+        Triple(15, 19, 0.06f), Triple(16, 20, 0.06f),
+    )
+    class Piece(val depth: Float, val draw: () -> Unit)
+    val pieces = ArrayList<Piece>()
+    fun shade(depth: Float, left: Boolean, alpha: Float): Color {
+        val s = 0.8f - depth.coerceIn(-1f, 1f) * 0.25f
+        val c = if (left) Color(0.55f * s, 0.85f * s, 0.6f * s) else Color(0.6f * s, 0.75f * s, 0.95f * s)
+        return c.copy(alpha = alpha)
+    }
+    for ((a, c, w) in parts) {
+        val d = (pts[a].second + pts[c].second) / 2
+        val alpha = (minOf(p.visibility[a], p.visibility[c]) * 0.75f + 0.25f).coerceIn(0.25f, 1f)
+        pieces += Piece(d) {
+            drawLine(
+                shade(d, a % 2 == 1, alpha), pts[a].first, pts[c].first,
+                strokeWidth = w * build * scale * camDist / (camDist + d), cap = StrokeCap.Round,
+            )
+        }
+    }
+    // Torso: shoulders and hips joined, plus a rounded outline for thickness.
+    val torsoD = (pts[11].second + pts[12].second + pts[23].second + pts[24].second) / 4
+    pieces += Piece(torsoD) {
+        val path = Path().apply {
+            moveTo(pts[11].first.x, pts[11].first.y); lineTo(pts[12].first.x, pts[12].first.y)
+            lineTo(pts[24].first.x, pts[24].first.y); lineTo(pts[23].first.x, pts[23].first.y); close()
+        }
+        val col = shade(torsoD, false, 0.95f)
+        drawPath(path, col)
+        drawPath(path, col, style = Stroke(width = 0.12f * build * scale, join = StrokeJoin.Round))
+    }
+    // Head: a ball above the shoulders, through the nose and ears.
+    val headD = pts[0].second
+    pieces += Piece(headD) {
+        val c = Offset((pts[7].first.x + pts[8].first.x) / 2, (pts[7].first.y + pts[8].first.y) / 2)
+        drawCircle(shade(headD, false, 0.95f), radius = 0.085f * (b.heightM / 1.75f) * scale * camDist / (camDist + headD), center = c)
+    }
+    pieces.sortedByDescending { it.depth }.forEach { it.draw() }
+}
+
 @Composable
-private fun DrawTime(drawUs: MutableLongState, modifier: Modifier) {
+private fun DrawTime(drawUs: MutableLongState, label: String, modifier: Modifier) {
     Text(
         String.format(
             java.util.Locale.US,
-            "Rough 3D. Drag sideways to turn, pinch to zoom,\ndouble-tap for camera view. Green = left side,\norange = hands path. Drawn in %.1f ms",
+            "%s. Drag to turn, pinch to zoom. Green = left, orange = hands. %.1f ms",
+            label,
             drawUs.longValue / 1000.0,
         ),
         color = Color(0x99FFFFFF),
