@@ -17,6 +17,8 @@ import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.pose.TrackRun
+import io.github.mcmahobt.golfswing.swing.Swing
+import io.github.mcmahobt.golfswing.swing.SwingFinder
 import io.github.mcmahobt.golfswing.video.FrameSource
 import java.util.Locale
 import io.github.mcmahobt.golfswing.video.VideoInfo
@@ -70,6 +72,8 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         frameJob?.cancel()
         trackJob?.cancel()
         tracking = TrackingState.Idle
+        swings = emptyList()
+        selectedSwing = -1
         state = ScreenState.Loading
         frame = null
         loadJob = viewModelScope.launch {
@@ -102,6 +106,30 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
 
     fun step(delta: Int) = seekTo(frameIndex + delta)
 
+    var swings by mutableStateOf<List<Swing>>(emptyList())
+        private set
+    var selectedSwing by mutableIntStateOf(-1)
+        private set
+
+    fun selectSwing(index: Int) {
+        val s = swings.getOrNull(index) ?: return
+        selectedSwing = index
+        seekTo(s.events?.address ?: ((s.start + s.end) / 2))
+    }
+
+    /** Manual fallback from the brief: a swing centred on the frame on screen. */
+    fun markSwingHere() {
+        val info = (state as? ScreenState.Loaded)?.info ?: return
+        val s = SwingFinder.manual(frameIndex, info.frameTimesUs)
+        swings = (swings + s).sortedBy { it.start }
+        selectedSwing = swings.indexOf(s)
+        Log.i(TAG, String.format(Locale.US, "Swing marked by hand at %.2f s", info.frameTimesUs[frameIndex] / 1e6))
+    }
+
+    private fun frameSize(info: VideoInfo): Pair<Float, Float> =
+        if (info.rotationDegrees % 180 != 0) info.height.toFloat() to info.width.toFloat()
+        else info.width.toFloat() to info.height.toFloat()
+
     /** Pose for the frame on screen, if tracking has finished. */
     val currentPose: PoseFrame?
         get() = (tracking as? TrackingState.Done)?.result?.poses?.getOrNull(frameIndex)
@@ -129,6 +157,23 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                     ),
                 )
                 tracking = TrackingState.Done(r)
+                val (w, h) = frameSize(info)
+                Log.i(TAG, "Hand height (torso lengths) " + SwingFinder.debugTrace(r.poses, info.frameTimesUs, w, h))
+                val found = SwingFinder.find(r.poses, info.frameTimesUs, w, h)
+                found.forEach { s ->
+                    val e = s.events!!
+                    Log.i(
+                        TAG,
+                        String.format(
+                            Locale.US, "Swing found: address %.2f s, top %.2f, impact %.2f, finish %.2f, confidence %.2f",
+                            info.frameTimesUs[e.address] / 1e6, info.frameTimesUs[e.top] / 1e6,
+                            info.frameTimesUs[e.impact] / 1e6, info.frameTimesUs[e.finish] / 1e6, s.confidence,
+                        ),
+                    )
+                }
+                if (found.isEmpty()) Log.i(TAG, "No swings found")
+                swings = found
+                selectedSwing = if (found.isNotEmpty()) 0 else -1
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 Log.e(TAG, "Tracking failed", e)

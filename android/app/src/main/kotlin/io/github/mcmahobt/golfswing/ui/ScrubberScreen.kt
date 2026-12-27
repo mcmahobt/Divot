@@ -4,6 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.foundation.Image
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -85,6 +88,7 @@ fun ScrubberScreen(vm: ScrubberViewModel) {
 private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
     TimingCard(info)
     TrackingControls(vm)
+    if (vm.tracking is TrackingState.Done) SwingBar(vm, info)
 
     Box(
         modifier = Modifier
@@ -197,6 +201,47 @@ private fun TrackingControls(vm: ScrubberViewModel) {
     }
 }
 
+@Composable
+private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (vm.swings.isEmpty()) Text("No swings found.", style = MaterialTheme.typography.bodySmall)
+        vm.swings.forEachIndexed { i, s ->
+            FilterChip(
+                selected = vm.selectedSwing == i,
+                onClick = { vm.selectSwing(i) },
+                label = {
+                    Text(
+                        String.format(
+                            Locale.US, "Swing %d%s %.1f-%.1f s", i + 1, if (s.manual) " (marked)" else "",
+                            info.frameTimesUs[s.start] / 1e6, info.frameTimesUs[s.end] / 1e6,
+                        ),
+                    )
+                },
+            )
+        }
+        OutlinedButton(onClick = { vm.markSwingHere() }) { Text("Mark swing here") }
+    }
+    val e = vm.swings.getOrNull(vm.selectedSwing)?.events
+    if (e != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Address" to e.address, "Top" to e.top, "Impact" to e.impact, "Finish" to e.finish)
+                .forEach { (label, idx) ->
+                    FilterChip(
+                        selected = vm.frameIndex == idx,
+                        onClick = { vm.seekTo(idx) },
+                        label = { Text(label) },
+                    )
+                }
+        }
+    }
+}
+
 /** Draws the pose over an image shown with ContentScale.Fit. Unsure joints fade out. */
 @Composable
 private fun SkeletonOverlay(pose: PoseFrame, imageW: Int, imageH: Int, modifier: Modifier) {
@@ -233,7 +278,8 @@ private fun SkeletonOverlay(pose: PoseFrame, imageW: Int, imageH: Int, modifier:
 @Composable
 private fun TimingCard(info: VideoInfo) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(info.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
             Text(
                 String.format(
@@ -257,6 +303,7 @@ private fun TimingCard(info: VideoInfo) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
         }
     }
 }

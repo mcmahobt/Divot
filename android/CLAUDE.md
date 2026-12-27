@@ -2,7 +2,11 @@
 Phone app that imports or films a golf swing, tracks body and clubhead,
 shows it in rotatable 3D, and reviews it against pro data.
 Status: step 1 in progress. Done: import, real frame timestamps, frame
-scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay.
+scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay,
+automatic full-swing finding with Address/Top/Impact/Finish, manual mark.
+Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection,
+rough 3D, Save/Discard, measurements, time-per-swing on a real 240 fps clip.
+App is portrait-only for now (landscape squeezed the frame off screen).
 
 ## Repo
 - Home: my fork github.com/mcmahobt/Divot. Remote "upstream" is my friend's
@@ -108,6 +112,11 @@ is measured (target under 30 s, a guess).
   frames took about 1.2 s. At 240 fps, a whole 8 s clip would be roughly
   1,900 frames, so to meet the 30 s target only track about 1 s either side
   of each swing (estimate). GPU delegate not tried yet.
+- Swing finder (swing/SwingFinder.kt) uses hand height in torso lengths
+  above the hips. Test clip 1: finds exactly one swing (address 0.39 s,
+  top 0.92, impact 1.40, finish 1.70) and ignores the second setup.
+  Thresholds are first guesses tuned on this one clip; logcat prints the
+  hand-height trace every 100 ms for tuning on new clips.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it
