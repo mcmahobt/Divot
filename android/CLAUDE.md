@@ -7,8 +7,9 @@ automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
 Save/Discard per swing with club choice and "Discard all the rest",
 rough 3D view (raw world landmarks, turns around the golfer only),
 body measurements per swing (Numbers view, saved in swing.json).
-Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection, time-per-swing on a real 240 fps clip, a list of
-saved swings, deleting the original video.
+Samsung Slow motion time fix and coarse scan for long clips are done
+(see Findings). Not done in step 1: putt/chip detection, a list of saved
+swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
 ## Repo
@@ -220,3 +221,25 @@ is measured (target under 30 s, a guess).
   _154235 9-iron about 5 (27,405), _155311 5-iron x5 (36,993).
   Golfer backlit by sky (body dark). Camera app closes itself when idle;
   reopening starts in Photo mode.
+- Slow motion time fix (video/VideoInfo.kt): timeScale = timestampFps /
+  captureFps when the capture tag is well above the timestamp rate (Samsung
+  Slow motion: 1/8). realTimesUs is used for all analysis, display, pose
+  timestamps and swing.json; frameTimesUs (file time) only for seeking,
+  trimming and labels. 7-iron clip: 240.0 fps, 109.1 s real.
+- Coarse scan (pose/ScanRun.kt, video/KeyframeReader.kt), used for clips
+  over 20 s real and 1,500 frames. One hardware decoder (c2.qti.avc.decoder)
+  via MediaCodec; MediaMetadataRetriever was about 8x slower (new decoder
+  per call). Pass 1: keyframes only (about 7.5 a second real), 270x480,
+  hands >= 0.7 torso above hips marks a candidate. Pass 2: 2.7 s around each
+  candidate at 30 fps, SwingFinder keeps real swings. Pass 3: every frame
+  from address - 0.5 s to finish + 0.5 s, 360x640. Saved clip still keeps
+  1 s either side (frames outside pass 3 have no pose).
+  7-iron clip, Full model: 11 candidates, 5 swings found (the 6 rejected
+  ones are probably practice swings, not checked against the video).
+  Pass 1 28 s, pass 2 57 s, pass 3 91 s (2,626 frames); whole clip 176 s,
+  about 35 s per swing (target 30). Pose is now the biggest cost (about 30
+  ms/frame on CPU); picture conversion in Kotlin about 12 ms/frame.
+  Ideas: GPU delegate, fewer candidates in pass 1.
+  Tempo, 5 swings: backswing 0.42 to 0.48 s, downswing 0.26 to 0.32 s,
+  ratio 1.3 to 1.9 : 1 (event times not yet checked by eye). Ratios moved
+  by up to 0.1 between runs at different picture sizes.

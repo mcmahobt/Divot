@@ -71,21 +71,23 @@ object SwingStore {
             .put("rotation", info.rotationDegrees)
             .put("timestampFps", info.timestampFps)
             .put("captureFps", info.captureFps?.toDouble() ?: JSONObject.NULL)
+            .put("timeScale", info.timeScale)
+            .put("timesNote", "event and frame times are real (filmed) time, microseconds")
         swing.events?.let { e ->
             json.put(
                 "eventsUs",
                 JSONObject()
-                    .put("address", info.frameTimesUs[e.address])
-                    .put("top", info.frameTimesUs[e.top])
-                    .put("impact", info.frameTimesUs[e.impact])
-                    .put("finish", info.frameTimesUs[e.finish]),
+                    .put("address", info.realTimesUs[e.address])
+                    .put("top", info.realTimesUs[e.top])
+                    .put("impact", info.realTimesUs[e.impact])
+                    .put("finish", info.realTimesUs[e.finish]),
             )
         }
         json.put("measurements", Measurements.toJson(measurements))
         val frames = JSONArray()
         for (i in swing.start..swing.end) {
             val p = poses.getOrNull(i)
-            val f = JSONObject().put("tUs", info.frameTimesUs[i])
+            val f = JSONObject().put("tUs", info.realTimesUs[i])
             if (p != null) {
                 f.put("x", p.x.toJson()).put("y", p.y.toJson()).put("v", p.visibility.toJson())
                     .put("wx", p.worldX.toJson()).put("wy", p.worldY.toJson()).put("wz", p.worldZ.toJson())

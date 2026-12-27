@@ -15,6 +15,8 @@ class TrackResult(
     val decodeMs: Long,
     val poseMs: Long,
     val totalMs: Long,
+    /** Frame ranges that were tracked, when only parts of a long clip were (ScanRun). Null = all. */
+    val windows: List<IntRange>? = null,
 ) {
     val framesWithBody: Int get() = poses.count { it != null }
     val poseMsPerFrame: Double get() = if (poses.isEmpty()) 0.0 else poseMs.toDouble() / poses.size
@@ -58,7 +60,7 @@ object TrackRun {
                 decodeMs += SystemClock.elapsedRealtime() - t0
                 frames.forEachIndexed { k, bmp ->
                     val idx = i + k
-                    var ts = info.frameTimesUs[idx] / 1000
+                    var ts = info.realTimesUs[idx] / 1000
                     if (ts <= lastTs) ts = lastTs + 1
                     lastTs = ts
                     val t1 = SystemClock.elapsedRealtime()

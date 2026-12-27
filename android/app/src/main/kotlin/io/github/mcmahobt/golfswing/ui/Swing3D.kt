@@ -55,7 +55,7 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
         if (to < from) return@remember null
         val t0 = System.nanoTime()
         val raw = done.result.poses.slice(from..to)
-        val times = info.frameTimesUs.copyOfRange(from, to + 1)
+        val times = info.realTimesUs.copyOfRange(from, to + 1)
         val addr = ((s?.events?.address ?: from) - from).coerceIn(0, raw.size - 1)
         val r = Cleanup3D.clean(raw, times, addr, profile)
         Log.i(

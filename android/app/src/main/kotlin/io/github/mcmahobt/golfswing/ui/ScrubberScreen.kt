@@ -141,7 +141,7 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
     }
 
     val i = vm.frameIndex
-    val t = info.frameTimesUs[i]
+    val t = info.realTimesUs[i]
     val gap = info.gapBeforeUs(i)
     Text(
         buildString {
@@ -247,7 +247,7 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
                     Text(
                         String.format(
                             Locale.US, "Swing %d%s %.1f-%.1f s%s", i + 1, if (s.manual) " (marked)" else "",
-                            info.frameTimesUs[s.start] / 1e6, info.frameTimesUs[s.end] / 1e6,
+                            info.realTimesUs[s.start] / 1e6, info.realTimesUs[s.end] / 1e6,
                             when (vm.decisions[s]) {
                                 is Decision.Saved -> " - saved"
                                 Decision.Discarded -> " - discarded"

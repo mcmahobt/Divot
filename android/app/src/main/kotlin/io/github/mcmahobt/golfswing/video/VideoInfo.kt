@@ -22,6 +22,8 @@ class VideoInfo(
     /** Capture rate tag written by some cameras for slow motion, if any. */
     val captureFps: Float?,
     val frameTimesUs: LongArray,
+    /** File times of keyframes (frames that decode on their own), sorted. */
+    val syncTimesUs: LongArray,
     val probeMillis: Long,
 ) {
     val frameCount: Int get() = frameTimesUs.size
@@ -49,14 +51,45 @@ class VideoInfo(
             else -> mime.removePrefix("video/")
         }
 
-    /** Gap before frame [index], or null for the first frame. */
-    fun gapBeforeUs(index: Int): Long? = if (index in 1 until frameCount) gapsUs[index - 1] else null
+    /**
+     * Real seconds per file second. Samsung Slow motion stores 240 fps frames with
+     * timestamps stretched to 30 fps and a 240 capture-rate tag, so real time is file
+     * time x 1/8. 1.0 for ordinary files and true 240 fps files.
+     */
+    val timeScale: Double by lazy {
+        val c = captureFps?.toDouble() ?: return@lazy 1.0
+        val t = timestampFps
+        if (t <= 0 || c < t * 1.5) return@lazy 1.0
+        val ratio = c / t
+        val whole = ratio.roundToInt()
+        if (kotlin.math.abs(ratio - whole) < 0.1) 1.0 / whole else 1.0 / ratio
+    }
+
+    /** True if the file's timestamps are stretched (slow motion stored for playback). */
+    val stretched: Boolean get() = timeScale < 1.0
+
+    /**
+     * Frame times in real (filmed) time. Use these for all timing and analysis.
+     * Use [frameTimesUs] (file time) only to seek and decode the file.
+     */
+    val realTimesUs: LongArray by lazy {
+        if (timeScale == 1.0) frameTimesUs else LongArray(frameCount) { Math.round(frameTimesUs[it] * timeScale) }
+    }
+
+    /** Frame rate in real time (240 for Samsung Slow motion). */
+    val realFps: Double get() = timestampFps / timeScale
+
+    /** Real-time gap before frame [index], or null for the first frame. */
+    fun gapBeforeUs(index: Int): Long? =
+        if (index in 1 until frameCount) realTimesUs[index] - realTimesUs[index - 1] else null
 
     /** Multi-line summary for logcat, to compare against ffprobe on the PC. */
     fun timingReport(): String = buildString {
         appendLine("file=$name mime=$mime size=${width}x$height rot=$rotationDegrees")
         appendLine("frames=$frameCount first=${frameTimesUs.firstOrNull()}us last=${frameTimesUs.lastOrNull()}us durationUs=$durationUs")
         appendLine("containerFps=$containerFps captureFps=$captureFps timestampFps=${"%.2f".format(Locale.US, timestampFps)}")
+        appendLine("timeScale=${"%.4f".format(Locale.US, timeScale)} realFps=${"%.1f".format(Locale.US, realFps)} realDurationS=${"%.2f".format(Locale.US, (realTimesUs.lastOrNull() ?: 0L) / 1e6)}")
+        appendLine("keyframes=${syncTimesUs.size} every ${"%.1f".format(Locale.US, if (syncTimesUs.size > 1) (syncTimesUs.last() - syncTimesUs.first()) / 1e3 / (syncTimesUs.size - 1) else 0.0)} ms file time")
         appendLine("gapMs min=${ms(minGapUs)} median=${ms(medianGapUs)} max=${ms(maxGapUs)} probeMs=$probeMillis")
         append("histogramMs ")
         gapsUs.groupBy { (it / 1000.0).roundToInt() }.toSortedMap().forEach { (k, v) -> append("$k:${v.size} ") }

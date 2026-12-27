@@ -17,6 +17,7 @@ import io.github.mcmahobt.golfswing.club.ClubLabel
 import io.github.mcmahobt.golfswing.club.ClubLabels
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
+import io.github.mcmahobt.golfswing.pose.ScanRun
 import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.pose.TrackRun
 import io.github.mcmahobt.golfswing.storage.Club
@@ -25,6 +26,7 @@ import io.github.mcmahobt.golfswing.swing.Measurement
 import io.github.mcmahobt.golfswing.swing.Measurements
 import io.github.mcmahobt.golfswing.swing.Swing
 import java.io.File
+import io.github.mcmahobt.golfswing.swing.SwingEvents
 import io.github.mcmahobt.golfswing.swing.SwingFinder
 import io.github.mcmahobt.golfswing.video.FrameSource
 import java.util.Locale
@@ -147,10 +149,10 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     /** Manual fallback from the brief: a swing centred on the frame on screen. */
     fun markSwingHere() {
         val info = (state as? ScreenState.Loaded)?.info ?: return
-        val s = SwingFinder.manual(frameIndex, info.frameTimesUs)
+        val s = SwingFinder.manual(frameIndex, info.realTimesUs)
         swings = (swings + s).sortedBy { it.start }
         selectedSwing = swings.indexOf(s)
-        Log.i(TAG, String.format(Locale.US, "Swing marked by hand at %.2f s", info.frameTimesUs[frameIndex] / 1e6))
+        Log.i(TAG, String.format(Locale.US, "Swing marked by hand at %.2f s", info.realTimesUs[frameIndex] / 1e6))
         prepare(info, listOf(s), 0L)
     }
 
@@ -179,7 +181,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             for (s in list) {
                 val t0 = SystemClock.elapsedRealtime()
-                val m = s.events?.let { Measurements.measure(poses.poses, info.frameTimesUs, w, h, it) }.orEmpty()
+                val m = s.events?.let { Measurements.measure(poses.poses, info.realTimesUs, w, h, it) }.orEmpty()
                 measurements = measurements + (s to m)
                 m.forEach {
                     Log.i(TAG, String.format(Locale.US, "Measure %s = %.2f %s (%s)", it.key, it.value, it.unit, it.confidence))
@@ -267,9 +269,9 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         trackJob = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
-                    TrackRun.run(getApplication(), info, model) { done, total ->
-                        tracking = TrackingState.Running(model, done, total)
-                    }
+                    val progress = { done: Int, total: Int -> tracking = TrackingState.Running(model, done, total) }
+                    if (ScanRun.wanted(info)) ScanRun.run(getApplication(), info, model, progress)
+                    else TrackRun.run(getApplication(), info, model, progress)
                 }
             }
             result.onSuccess { r ->
@@ -283,16 +285,15 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 tracking = TrackingState.Done(r)
                 val (w, h) = frameSize(info)
-                Log.i(TAG, "Hand height (torso lengths) " + SwingFinder.debugTrace(r.poses, info.frameTimesUs, w, h))
-                val found = SwingFinder.find(r.poses, info.frameTimesUs, w, h)
+                val found = findSwings(r, info, w, h)
                 found.forEach { s ->
                     val e = s.events!!
                     Log.i(
                         TAG,
                         String.format(
                             Locale.US, "Swing found: address %.2f s, top %.2f, impact %.2f, finish %.2f, confidence %.2f",
-                            info.frameTimesUs[e.address] / 1e6, info.frameTimesUs[e.top] / 1e6,
-                            info.frameTimesUs[e.impact] / 1e6, info.frameTimesUs[e.finish] / 1e6, s.confidence,
+                            info.realTimesUs[e.address] / 1e6, info.realTimesUs[e.top] / 1e6,
+                            info.realTimesUs[e.impact] / 1e6, info.realTimesUs[e.finish] / 1e6, s.confidence,
                         ),
                     )
                 }
@@ -307,6 +308,35 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                 tracking = TrackingState.Failed(e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    /** Finds swings in the whole clip, or in each tracked window of a scanned long clip. */
+    private fun findSwings(r: TrackResult, info: VideoInfo, w: Float, h: Float): List<Swing> {
+        val windows = r.windows ?: listOf(0 until info.frameCount)
+        return windows.flatMap { win ->
+            val from = win.first
+            val poses = r.poses.copyOfRange(from, win.last + 1)
+            val times = info.realTimesUs.copyOfRange(from, win.last + 1)
+            Log.i(TAG, "Hand height (torso lengths) " + SwingFinder.debugTrace(poses, times, w, h))
+            SwingFinder.find(poses, times, w, h).map { s ->
+                // Tracked windows are tight; keep about 1 s either side in the saved clip anyway.
+                val e = s.events
+                s.copy(
+                    start = if (r.windows == null || e == null) s.start + from
+                    else realIndexAt(info, info.realTimesUs[e.address + from] - 1_000_000L),
+                    end = if (r.windows == null || e == null) s.end + from
+                    else realIndexAt(info, info.realTimesUs[e.finish + from] + 1_000_000L),
+                    events = s.events?.let {
+                        SwingEvents(it.address + from, it.top + from, it.impact + from, it.finish + from)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun realIndexAt(info: VideoInfo, us: Long): Int {
+        val k = info.realTimesUs.binarySearch(us)
+        return (if (k >= 0) k else -k - 1).coerceIn(0, info.frameCount - 1)
     }
 
     private fun showFrame(info: VideoInfo, index: Int) {

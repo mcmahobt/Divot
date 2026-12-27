@@ -26,13 +26,16 @@ object VideoProbe {
 
             // One sample per frame. Samples come in decode order, so sort into display order.
             val times = ArrayList<Long>(4096)
+            val syncs = ArrayList<Long>(256)
             while (true) {
                 val t = extractor.sampleTime
                 if (t < 0) break
                 times.add(t)
+                if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) syncs.add(t)
                 if (!extractor.advance()) break
             }
             times.sort()
+            syncs.sort()
             if (times.isEmpty()) throw IllegalArgumentException("Video track has no frames")
 
             var rotation = format.numberOrNull(MediaFormat.KEY_ROTATION)?.toInt() ?: 0
@@ -64,6 +67,7 @@ object VideoProbe {
                 containerFps = format.numberOrNull(MediaFormat.KEY_FRAME_RATE)?.toFloat(),
                 captureFps = captureFps,
                 frameTimesUs = times.toLongArray(),
+                syncTimesUs = syncs.toLongArray(),
                 probeMillis = SystemClock.elapsedRealtime() - start,
             )
         } finally {
