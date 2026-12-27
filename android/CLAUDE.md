@@ -1,0 +1,105 @@
+# Golf Swing Analyzer (Android)
+Phone app that imports or films a golf swing, tracks body and clubhead,
+shows it in rotatable 3D, and reviews it against pro data.
+Status: step 1 in progress. Done: import, real frame timestamps, frame scrubber.
+
+## Repo
+- Home: my fork github.com/mcmahobt/Divot. Remote "upstream" is my friend's
+  original, rbisecke/Divot.
+- Divot is my friend's iPhone app (Swift, all rights reserved). Never change
+  their files. The Android app lives only in android/, written fresh in
+  Kotlin. Divot is a reference for ideas, not code to copy or port. The root
+  CLAUDE.md is my friend's iOS notes and does not apply to android/.
+- The fork is public. Never commit real swing video or personal data.
+  Real clips stay outside the repo.
+- Commits use my GitHub username and GitHub no-reply email (set per repo).
+- Ask before pushing to GitHub.
+
+## Working with me
+- I'm not an app developer. Give click-by-click steps, one stage at a time.
+- Do what you can yourself: installs, builds, pushing to the phone, logs.
+  Ask before large installs or system changes.
+- Be concise. No em dashes. Say when something is untested or a guess.
+- Phone: Galaxy S22 Ultra (SM-S908U, Android 16, One UI 8). Connected by
+  wireless debugging; the port changes after a restart or Wi-Fi change.
+  PC: Windows 11, for building only.
+
+## Decided (ask before changing)
+1. One camera view: down the line.
+2. All processing on the phone. No PC, server or cloud.
+3. Driver, woods/hybrids, irons, wedges, putting.
+4. Skeleton overlay, body outline scaled from height/weight/sex, clubhead
+   path, frame-by-frame review, rotatable 3D view (accurate and fast).
+5. I never time slow motion to my swing. Import regular Samsung Slow motion
+   clips, not Super slow-mo. The app finds each swing itself.
+6. After rendering a swing, prompt to save. If declined, delete it.
+7. Detailed review of clubhead path and biomechanics against pro data.
+
+## Proposed design (improve if testing says so, and tell me why)
+- Kotlin, Jetpack Compose, MediaPipe Pose Landmarker. Compare full vs heavy
+  models on the phone. Keep the 3D step swappable for a golf-trained model.
+- Clubhead: small on-device detector plus a tracker for missed frames.
+  Reference: arxiv.org/pdf/2611.11515 (about 700 labelled frames).
+- Video: use real frame timestamps. Handle true 240 fps files and files
+  stretched to 30 fps. At 60 fps or below, hide full-swing club path or
+  mark it as an estimate.
+- Finding swings: coarse scan, then a full pass. Pattern: settled address,
+  hands high, fast drop, hands high. Keep about 1 s either side. Support
+  several swings per clip. Putts and chips need their own detection.
+  Always offer a manual "mark swing here".
+- 3D cleanup: height sets scale, fixed limb lengths, both hands on the grip,
+  known club length, planted feet, joint limits, light smoothing.
+  Fade limbs the app is guessing at.
+- Score from the video, not the 3D view. OK to score: club path, plane,
+  over-the-top, posture, early extension, tempo, putting path.
+  Don't score: weight shift, sway, shaft lean, ball position.
+- Storage: temporary until I choose. Save keeps trimmed clip, tracking data
+  and club. After all swings are reviewed, offer to delete the original
+  through Android's own prompt. Include "Discard all the rest".
+
+## Pro comparison
+- Compare to a pro range for the same club type and view, not one ideal.
+- Build ranges by running pro swings through this same pipeline.
+- Candidate: github.com/wmcnally/golfdb (1,400 pro swings). Use only
+  down-the-line clips. Check the license and video rights first.
+  Putting needs another source.
+- Never invent pro numbers. With no sourced range, show my number alone.
+- Each finding: measurement, pro range, confidence, why it matters, one fix.
+  Lead with the one or two biggest issues.
+
+## Build order
+1. Import, find swings, skeleton, scrubber, rough 3D, Save/Discard.
+   Record the measurements the review will need.
+2. Hands-free recording: 5 s rolling buffer, impact sound trigger, confirmed
+   by body motion. Test Samsung's frame rate limit for other apps first.
+3. 3D cleanup and scaled mannequin. Then ask me if it's good enough.
+4. Clubhead path, irons first.
+5. Review against pro data, irons first.
+6. Other clubs, then putting.
+
+Step 1 is done when, on my phone: a real 240 fps clip imports with correct
+timing, swings are found without help, the skeleton holds through the
+downswing, 3D rotates smoothly, Discard really deletes, and time per swing
+is measured (target under 30 s, a guess).
+
+## Build and test notes
+- Build: set JAVA_HOME to Android Studio's jbr, then
+  android/gradlew.bat -p android assembleDebug. Install with adb.
+- Versions: AGP 9.4.1 (built-in Kotlin), Kotlin 2.5.0, Gradle 9.8.1,
+  Compose BOM 2026.12.00 (needs compileSdk 37.2). minSdk 29, targetSdk 36.
+- Logcat tag SwingTiming prints each imported clip's timing report.
+- Quick test without tapping the picker: copy a clip into the app's own
+  Android/data/<package>/files folder and start MainActivity with a VIEW
+  intent and a file:// URI. If adb creates that folder, chmod 755 the folder
+  and 644 the file, or the app cannot read it. Remove it afterwards.
+- Video import uses the system photo picker for now. Its URIs cannot be
+  passed to MediaStore.createDeleteRequest, so the "delete original" feature
+  will need a different way to pick (untested).
+
+## Findings
+- Test clip 1 (Snapchat, 2020, older phone): 496 x 960, 252 frames,
+  29.76 fps from timestamps but the container claims 30.0. Gaps 18.9 to
+  53.4 ms. One full swing, then a second setup with no swing. The app's
+  timestamps match ffprobe exactly.
+- Still needed: a real Samsung Slow motion clip from the S22, to see how it
+  stores 240 fps timing.
