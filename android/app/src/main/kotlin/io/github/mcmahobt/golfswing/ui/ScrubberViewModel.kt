@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mcmahobt.golfswing.club.ClubLabel
+import io.github.mcmahobt.golfswing.club.ClubLabels
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.TrackResult
@@ -93,6 +95,11 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         decisions = emptyMap()
         measurements = emptyMap()
         pendingDirs.clear()
+        labelStore = null
+        labels = emptyMap()
+        labelHistory.clear()
+        labelling = false
+        shownIndex = -1
         SwingStore.clearPending(getApplication())
         state = ScreenState.Loading
         frame = null
@@ -309,8 +316,68 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
             val bmp = withContext(decodeDispatcher) { source?.frameAt(info.frameTimesUs[index]) }
             if (bmp != null) {
                 frame = bmp.asImageBitmap()
+                frameBitmap = bmp
+                shownIndex = index
                 frameDecodeMs = SystemClock.elapsedRealtime() - t0
             }
+        }
+    }
+
+    // ---- Clubhead labelling (step 4) ----
+
+    /** Index of the frame actually on screen (decoding can lag behind frameIndex). */
+    var shownIndex by mutableIntStateOf(-1)
+        private set
+    private var frameBitmap: android.graphics.Bitmap? = null
+    var labelling by mutableStateOf(false)
+    var labelStep by mutableIntStateOf(1)
+    var labels by mutableStateOf<Map<Int, ClubLabel>>(emptyMap())
+        private set
+    var labelTotal by mutableIntStateOf(0)
+        private set
+    private var labelStore: ClubLabels? = null
+    private val labelHistory = ArrayList<Int>()
+
+    fun startLabelling(on: Boolean) {
+        labelling = on
+        val info = (state as? ScreenState.Loaded)?.info ?: return
+        if (on && labelStore == null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val s = ClubLabels(getApplication(), info)
+                val l = s.load()
+                val total = ClubLabels.totalCount(getApplication())
+                withContext(Dispatchers.Main) { labelStore = s; labels = l; labelTotal = total }
+            }
+        }
+    }
+
+    /** x, y are 0..1 of the picture; null marks the clubhead as not visible in this frame. */
+    fun label(x: Float?, y: Float?) {
+        val info = (state as? ScreenState.Loaded)?.info ?: return
+        val store = labelStore ?: return
+        val i = shownIndex
+        if (i != frameIndex || i < 0) return  // picture not caught up yet
+        val pic = frameBitmap
+        val l = ClubLabel(i, info.frameTimesUs[i], x, y)
+        val isNew = i !in labels
+        viewModelScope.launch(Dispatchers.IO) {
+            val next = store.put(l, pic, labels)
+            withContext(Dispatchers.Main) {
+                labels = next
+                if (isNew) labelTotal++
+                labelHistory += i
+                Log.i(TAG, "Club label frame $i: " + (if (x == null) "not visible" else "%.3f, %.3f".format(x, y)))
+                seekTo(i + labelStep)
+            }
+        }
+    }
+
+    fun undoLabel() {
+        val store = labelStore ?: return
+        val i = labelHistory.removeLastOrNull() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val next = store.remove(i, labels)
+            withContext(Dispatchers.Main) { labels = next; labelTotal--; seekTo(i) }
         }
     }
 

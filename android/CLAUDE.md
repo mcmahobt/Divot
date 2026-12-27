@@ -191,6 +191,16 @@ is measured (target under 30 s, a guess).
   mannequin with limb widths from height, BMI and sex (widths are guesses).
   Test clip 1: 81 frames cleaned in 57 ms; height estimated from the
   skeleton 1.62 m (unchecked). Not done: joint limits, club length.
+- Step 4 started. Paper in the brief (arXiv 2611.11515): YOLO11-L on a
+  laptop (281 ms/frame on M2 GPU, no phone version), 700 labelled DTL
+  frames, Kalman + RTS smoother bridging gaps up to 15 frames, raised
+  clubhead found from about 62% to 86% of frames. No dataset or model
+  released. Ultralytics YOLO is AGPL: check before using it in this app.
+  Labelling tool (club/ClubLabels.kt, ui/ClubLabelUi.kt): Video view,
+  "Mark clubhead (for training)"; press, slide with a 4x magnifier, lift
+  to save; Not visible, Undo, step 1/2/4/8. Saves labels.json plus a JPEG
+  per labelled frame in Android/data/<package>/files/labels/<clip id>/.
+  These are real swing pictures: keep them off GitHub.
 - adb over Wi-Fi: if the IP:port connect is refused, `adb kill-server`
   then `adb devices` may reconnect by itself through mDNS
   (adb-R5CT32JGS4Z-...).

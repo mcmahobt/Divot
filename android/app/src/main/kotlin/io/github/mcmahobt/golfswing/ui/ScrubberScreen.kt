@@ -121,9 +121,10 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
                 contentScale = ContentScale.Fit,
             )
             val pose = vm.currentPose
-            if (pose != null && vm.showSkeleton) {
+            if (pose != null && vm.showSkeleton && !vm.labelling) {
                 SkeletonOverlay(pose, f.width, f.height, Modifier.fillMaxSize())
             }
+            if (vm.labelling) ClubLabelOverlay(vm, f, Modifier.fillMaxSize())
         } else {
             CircularProgressIndicator()
         }
@@ -155,6 +156,7 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    if (vm.view == FrameView.VIDEO || vm.tracking !is TrackingState.Done) ClubLabelControls(vm)
     if (info.frameCount > 1) {
         Slider(
             value = i.toFloat(),
