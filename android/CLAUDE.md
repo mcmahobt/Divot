@@ -5,9 +5,9 @@ Status: step 1 in progress. Done: import, real frame timestamps, frame
 scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay,
 automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
 Save/Discard per swing with club choice and "Discard all the rest",
-rough 3D view (raw world landmarks, turns around the golfer only).
-Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection,
-measurements, time-per-swing on a real 240 fps clip, a list of
+rough 3D view (raw world landmarks, turns around the golfer only),
+body measurements per swing (Numbers view, saved in swing.json).
+Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection, time-per-swing on a real 240 fps clip, a list of
 saved swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
@@ -135,6 +135,16 @@ is measured (target under 30 s, a guess).
   slightly raised height (no overhead tilt). Drag sideways turns, pinch
   zooms, double-tap returns to the camera view. S22: draws in 1 to 2 ms;
   while turning, median 15 ms per screen frame, 2 to 3% janky.
+- Measurements (swing/Measurements.kt), from 2D video landmarks only:
+  backswing/downswing time and tempo ratio, spine tilt at address, knee bend
+  at address, spine tilt change to impact, hips toward ball (early
+  extension), hands outside on the way down (body-only over-the-top
+  stand-in until clubhead tracking), hands height at top. Distances are %
+  of torso length until height is known. Facing direction from toes vs
+  heels. Each has a confidence from landmark visibility (tempo: frame rate).
+  No pro ranges shown. Test clip 1: tempo 0.54/0.47 s (1.1:1), spine tilt
+  32 deg, knee bend 37 deg, tilt change -3.8 deg, hips toward ball 17%,
+  hands outside 14% (low confidence). Not yet checked by hand on a frame.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it

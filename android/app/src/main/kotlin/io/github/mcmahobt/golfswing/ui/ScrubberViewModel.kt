@@ -19,6 +19,8 @@ import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.pose.TrackRun
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.storage.SwingStore
+import io.github.mcmahobt.golfswing.swing.Measurement
+import io.github.mcmahobt.golfswing.swing.Measurements
 import io.github.mcmahobt.golfswing.swing.Swing
 import java.io.File
 import io.github.mcmahobt.golfswing.swing.SwingFinder
@@ -37,6 +39,8 @@ sealed interface TrackingState {
     data class Done(val result: TrackResult) : TrackingState
     data class Failed(val message: String) : TrackingState
 }
+
+enum class FrameView(val label: String) { VIDEO("Video"), THREE_D("3D"), NUMBERS("Numbers") }
 
 sealed interface Decision {
     data object Preparing : Decision
@@ -68,7 +72,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     var tracking by mutableStateOf<TrackingState>(TrackingState.Idle)
         private set
     var showSkeleton by mutableStateOf(true)
-    var show3D by mutableStateOf(false)
+    var view by mutableStateOf(FrameView.VIDEO)
 
     private var trackJob: Job? = null
     private var source: FrameSource? = null
@@ -87,6 +91,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         swings = emptyList()
         selectedSwing = -1
         decisions = emptyMap()
+        measurements = emptyMap()
         pendingDirs.clear()
         SwingStore.clearPending(getApplication())
         state = ScreenState.Loading
@@ -149,6 +154,8 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var savedCount by mutableIntStateOf(SwingStore.savedCount(app))
         private set
+    var measurements by mutableStateOf<Map<Swing, List<Measurement>>>(emptyMap())
+        private set
     private val pendingDirs = HashMap<Swing, File>()
     private var swingNumber = 0
 
@@ -161,13 +168,19 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     private fun prepare(info: VideoInfo, list: List<Swing>, trackingMsEach: Long) {
         val poses = (tracking as? TrackingState.Done)?.result ?: return
         list.forEach { s -> decisions = decisions + (s to Decision.Preparing) }
+        val (w, h) = frameSize(info)
         viewModelScope.launch {
             for (s in list) {
                 val t0 = SystemClock.elapsedRealtime()
+                val m = s.events?.let { Measurements.measure(poses.poses, info.frameTimesUs, w, h, it) }.orEmpty()
+                measurements = measurements + (s to m)
+                m.forEach {
+                    Log.i(TAG, String.format(Locale.US, "Measure %s = %.2f %s (%s)", it.key, it.value, it.unit, it.confidence))
+                }
                 val dir = withContext(Dispatchers.IO) {
                     runCatching {
                         SwingStore.writePending(
-                            getApplication(), info, s, ++swingNumber, poses.poses, poses.model, trackingMsEach,
+                            getApplication(), info, s, ++swingNumber, poses.poses, poses.model, trackingMsEach, m,
                         )
                     }
                 }

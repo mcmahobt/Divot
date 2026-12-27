@@ -7,6 +7,8 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
+import io.github.mcmahobt.golfswing.swing.Measurement
+import io.github.mcmahobt.golfswing.swing.Measurements
 import io.github.mcmahobt.golfswing.swing.Swing
 import io.github.mcmahobt.golfswing.video.VideoInfo
 import org.json.JSONArray
@@ -48,6 +50,7 @@ object SwingStore {
         poses: Array<PoseFrame?>,
         model: PoseModel,
         processingMs: Long,
+        measurements: List<Measurement>,
     ): File {
         val dir = File(pendingRoot(context), "swing_$number").apply { deleteRecursively(); mkdirs() }
         val startUs = info.frameTimesUs[swing.start]
@@ -78,6 +81,7 @@ object SwingStore {
                     .put("finish", info.frameTimesUs[e.finish]),
             )
         }
+        json.put("measurements", Measurements.toJson(measurements))
         val frames = JSONArray()
         for (i in swing.start..swing.end) {
             val p = poses.getOrNull(i)

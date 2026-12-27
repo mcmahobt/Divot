@@ -12,6 +12,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.remember
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.swing.Swing
+import io.github.mcmahobt.golfswing.swing.Measurement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -104,7 +107,10 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
     ) {
         val f = vm.frame
         val done = vm.tracking as? TrackingState.Done
-        if (done != null && vm.show3D) {
+        if (done != null && vm.view == FrameView.NUMBERS) {
+            val s = vm.swings.getOrNull(vm.selectedSwing)
+            MeasurementsPanel(s, s?.let { vm.measurements[it] }, Modifier.fillMaxSize())
+        } else if (done != null && vm.view == FrameView.THREE_D) {
             val trail = remember(done, vm.selectedSwing) {
                 val s = vm.swings.getOrNull(vm.selectedSwing)
                 val from = s?.events?.address ?: s?.start ?: 0
@@ -127,10 +133,14 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
             CircularProgressIndicator()
         }
         if (done != null) {
-            FilledTonalButton(
-                onClick = { vm.show3D = !vm.show3D },
-                modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
-            ) { Text(if (vm.show3D) "Video" else "3D") }
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FrameView.entries.filter { it != vm.view }.forEach { v ->
+                    FilledTonalButton(onClick = { vm.view = v }) { Text(v.label) }
+                }
+            }
         }
     }
 
@@ -268,6 +278,47 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
     }
     val selected = vm.swings.getOrNull(vm.selectedSwing)
     if (selected != null) KeepPrompt(vm, selected)
+}
+
+/** The swing's recorded numbers. No pro ranges yet: those need sourced pro data (step 5). */
+@Composable
+private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, modifier: Modifier) {
+    Column(
+        modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 12.dp, end = 12.dp, top = 56.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        when {
+            swing == null -> Text("Pick a swing first.")
+            swing.events == null -> Text("Marked by hand: no Address, Top and Impact found, so nothing to measure yet.")
+            list == null -> Text("Measuring...")
+            list.isEmpty() -> Text("Could not measure this swing (body not clear enough).")
+            else -> {
+                Text(
+                    "Your numbers only. Pro ranges come later, from real pro swings.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                list.forEach { m ->
+                    Column {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(m.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Text(
+                                String.format(Locale.US, if (m.unit == "s") "%.2f %s" else "%.1f %s", m.value, m.unit),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        Text(
+                            "Confidence: ${m.confidence.name.lowercase()}. ${m.note}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Brief item 6: after a swing is rendered, ask to keep it. Declined swings are deleted. */
