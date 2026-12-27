@@ -3,9 +3,11 @@ Phone app that imports or films a golf swing, tracks body and clubhead,
 shows it in rotatable 3D, and reviews it against pro data.
 Status: step 1 in progress. Done: import, real frame timestamps, frame
 scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay,
-automatic full-swing finding with Address/Top/Impact/Finish, manual mark.
+automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
+Save/Discard per swing with club choice and "Discard all the rest".
 Not done in step 1: coarse scan for long 240 fps clips, putt/chip detection,
-rough 3D, Save/Discard, measurements, time-per-swing on a real 240 fps clip.
+rough 3D, measurements, time-per-swing on a real 240 fps clip, a list of
+saved swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
 ## Repo
@@ -117,6 +119,15 @@ is measured (target under 30 s, a guess).
   top 0.92, impact 1.40, finish 1.70) and ignores the second setup.
   Thresholds are first guesses tuned on this one clip; logcat prints the
   hand-height trace every 100 ms for tuning on new clips.
+- Save/Discard (storage/SwingStore.kt): each found swing is written to
+  cache/pending/swing_N (trimmed clip.mp4 copied without re-encoding, from
+  the keyframe before the start, plus swing.json with events and pose per
+  frame). Save moves it to files/swings/<time>_swing_N and adds the club.
+  Discard deletes the folder and checks it is gone. Opening another clip or
+  restarting the app deletes undecided swings. Verified on the phone with
+  run-as: discarded folders gone, saved clip valid (2.7 s, 81 frames, audio).
+  Test clip 1: about 1.4 MB clip + 116 KB data per swing; writing it took
+  about 0.1 s; time per swing 7.0 to 7.5 s (whole-clip tracking).
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it

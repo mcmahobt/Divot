@@ -7,6 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.TextButton
+import io.github.mcmahobt.golfswing.storage.Club
+import io.github.mcmahobt.golfswing.swing.Swing
 import androidx.compose.foundation.Image
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -86,7 +89,8 @@ fun ScrubberScreen(vm: ScrubberViewModel) {
 
 @Composable
 private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
-    TimingCard(info)
+    // Once swings are found, the timing details give their room to the frame.
+    if (vm.tracking !is TrackingState.Done) TimingCard(info)
     TrackingControls(vm)
     if (vm.tracking is TrackingState.Done) SwingBar(vm, info)
 
@@ -218,8 +222,13 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
                 label = {
                     Text(
                         String.format(
-                            Locale.US, "Swing %d%s %.1f-%.1f s", i + 1, if (s.manual) " (marked)" else "",
+                            Locale.US, "Swing %d%s %.1f-%.1f s%s", i + 1, if (s.manual) " (marked)" else "",
                             info.frameTimesUs[s.start] / 1e6, info.frameTimesUs[s.end] / 1e6,
+                            when (vm.decisions[s]) {
+                                is Decision.Saved -> " - saved"
+                                Decision.Discarded -> " - discarded"
+                                else -> ""
+                            },
                         ),
                     )
                 },
@@ -238,6 +247,42 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
                         label = { Text(label) },
                     )
                 }
+        }
+    }
+    val selected = vm.swings.getOrNull(vm.selectedSwing)
+    if (selected != null) KeepPrompt(vm, selected)
+}
+
+/** Brief item 6: after a swing is rendered, ask to keep it. Declined swings are deleted. */
+@Composable
+private fun KeepPrompt(vm: ScrubberViewModel, swing: Swing) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (val d = vm.decisions[swing]) {
+                Decision.Preparing, null -> Text("Preparing this swing...", style = MaterialTheme.typography.bodySmall)
+                is Decision.Saved -> Text("Saved as ${d.club.label}. Saved swings: ${vm.savedCount}")
+                Decision.Discarded -> Text("Discarded. Its files are deleted.")
+                is Decision.Failed -> Text("Problem: ${d.message}", color = MaterialTheme.colorScheme.error)
+                Decision.Undecided -> {
+                    Text("Keep this swing?", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Club.entries.forEach { c ->
+                            FilterChip(selected = vm.club == c, onClick = { vm.club = c }, label = { Text(c.label) })
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.saveSelected() }) { Text("Save") }
+                        OutlinedButton(onClick = { vm.discardSelected() }) { Text("Discard") }
+                        val others = vm.swings.count { vm.decisions[it] == Decision.Undecided }
+                        if (others > 1) {
+                            TextButton(onClick = { vm.discardAllRest() }) { Text("Discard all the rest") }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -17,7 +17,10 @@ import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.pose.TrackRun
+import io.github.mcmahobt.golfswing.storage.Club
+import io.github.mcmahobt.golfswing.storage.SwingStore
 import io.github.mcmahobt.golfswing.swing.Swing
+import java.io.File
 import io.github.mcmahobt.golfswing.swing.SwingFinder
 import io.github.mcmahobt.golfswing.video.FrameSource
 import java.util.Locale
@@ -33,6 +36,14 @@ sealed interface TrackingState {
     data class Running(val model: PoseModel, val done: Int, val total: Int) : TrackingState
     data class Done(val result: TrackResult) : TrackingState
     data class Failed(val message: String) : TrackingState
+}
+
+sealed interface Decision {
+    data object Preparing : Decision
+    data object Undecided : Decision
+    data class Saved(val club: Club) : Decision
+    data object Discarded : Decision
+    data class Failed(val message: String) : Decision
 }
 
 sealed interface ScreenState {
@@ -74,6 +85,9 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         tracking = TrackingState.Idle
         swings = emptyList()
         selectedSwing = -1
+        decisions = emptyMap()
+        pendingDirs.clear()
+        SwingStore.clearPending(getApplication())
         state = ScreenState.Loading
         frame = null
         loadJob = viewModelScope.launch {
@@ -124,6 +138,96 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         swings = (swings + s).sortedBy { it.start }
         selectedSwing = swings.indexOf(s)
         Log.i(TAG, String.format(Locale.US, "Swing marked by hand at %.2f s", info.frameTimesUs[frameIndex] / 1e6))
+        prepare(info, listOf(s), 0L)
+    }
+
+    // ---- Save / Discard ----
+
+    var club by mutableStateOf(Club.IRON)
+    var decisions by mutableStateOf<Map<Swing, Decision>>(emptyMap())
+        private set
+    var savedCount by mutableIntStateOf(SwingStore.savedCount(app))
+        private set
+    private val pendingDirs = HashMap<Swing, File>()
+    private var swingNumber = 0
+
+    init {
+        // A clip left without choosing counts as declined (brief item 6).
+        SwingStore.clearPending(app)
+    }
+
+    /** Writes the trimmed clip and tracking data to temporary storage for each swing. */
+    private fun prepare(info: VideoInfo, list: List<Swing>, trackingMsEach: Long) {
+        val poses = (tracking as? TrackingState.Done)?.result ?: return
+        list.forEach { s -> decisions = decisions + (s to Decision.Preparing) }
+        viewModelScope.launch {
+            for (s in list) {
+                val t0 = SystemClock.elapsedRealtime()
+                val dir = withContext(Dispatchers.IO) {
+                    runCatching {
+                        SwingStore.writePending(
+                            getApplication(), info, s, ++swingNumber, poses.poses, poses.model, trackingMsEach,
+                        )
+                    }
+                }
+                val writeMs = SystemClock.elapsedRealtime() - t0
+                dir.onSuccess { d ->
+                    pendingDirs[s] = d
+                    decisions = decisions + (s to Decision.Undecided)
+                    Log.i(
+                        TAG,
+                        "Swing ready: ${d.name} clip=${File(d, "clip.mp4").length() / 1024} KB " +
+                            "data=${File(d, "swing.json").length() / 1024} KB write=${writeMs} ms " +
+                            "timePerSwing=${trackingMsEach + writeMs} ms",
+                    )
+                }.onFailure { e ->
+                    Log.e(TAG, "Could not prepare swing", e)
+                    decisions = decisions + (s to Decision.Failed(e.message ?: e.javaClass.simpleName))
+                }
+            }
+        }
+    }
+
+    fun saveSelected() {
+        val s = swings.getOrNull(selectedSwing) ?: return
+        val dir = pendingDirs.remove(s) ?: return
+        val chosen = club
+        viewModelScope.launch {
+            val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen) } }
+            target.onSuccess { t ->
+                decisions = decisions + (s to Decision.Saved(chosen))
+                savedCount = withContext(Dispatchers.IO) { SwingStore.savedCount(getApplication()) }
+                Log.i(TAG, "Swing saved: ${t.path} club=$chosen")
+                nextUndecided()
+            }.onFailure { e ->
+                pendingDirs[s] = dir
+                Log.e(TAG, "Save failed", e)
+            }
+        }
+    }
+
+    fun discardSelected() {
+        val s = swings.getOrNull(selectedSwing) ?: return
+        discard(listOf(s))
+    }
+
+    fun discardAllRest() = discard(swings.filter { decisions[it] == Decision.Undecided })
+
+    private fun discard(list: List<Swing>) {
+        val dirs = list.mapNotNull { s -> pendingDirs.remove(s)?.let { s to it } }
+        viewModelScope.launch {
+            for ((s, d) in dirs) {
+                val gone = withContext(Dispatchers.IO) { SwingStore.discard(d) }
+                decisions = decisions + (s to if (gone) Decision.Discarded else Decision.Failed("Could not delete"))
+                Log.i(TAG, "Swing discarded: ${d.name} deleted=$gone")
+            }
+            nextUndecided()
+        }
+    }
+
+    private fun nextUndecided() {
+        val i = swings.indexOfFirst { decisions[it] == Decision.Undecided }
+        if (i >= 0) selectSwing(i)
     }
 
     private fun frameSize(info: VideoInfo): Pair<Float, Float> =
@@ -174,6 +278,8 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                 if (found.isEmpty()) Log.i(TAG, "No swings found")
                 swings = found
                 selectedSwing = if (found.isNotEmpty()) 0 else -1
+                // Time per swing: tracking is shared, so split it across the swings found.
+                prepare(info, found, if (found.isEmpty()) 0L else r.totalMs / found.size)
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 Log.e(TAG, "Tracking failed", e)
