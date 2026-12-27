@@ -79,6 +79,9 @@ class RollingRecorder(private val context: Context, private val option: SpeedOpt
         val req = dev.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
             surfaces.forEach { addTarget(it) }
             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(option.fps, option.fps))
+            // First phone test came out badly blurred: switch on video autofocus explicitly.
+            set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
         }.build()
         if (s is CameraConstrainedHighSpeedCaptureSession) {
             s.setRepeatingBurst(s.createHighSpeedRequestList(req), null, camHandler)

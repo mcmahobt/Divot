@@ -172,7 +172,13 @@ is measured (target under 30 s, a guess).
   save, so the first 1.5 s is now ignored, and a clip is now saved only
   when the body check confirms a swing (or the testing switch is on).
   The picture was black that run (phone likely lying flat), so the body
-  check and real impact sounds are still untested. Captured clips are not
+  check and real impact sounds are still untested.
+  Second run (claps, no real swings yet): sounds 0.2 to 1.0 peak, 20x to
+  390x background, timed 8 to 18 ms after the event. Saved clips were
+  badly out of focus, so the body check never saw a body; AF mode is now
+  set to continuous video (unverified). Fixed: Start/Stop race that left
+  a second mic listener running. Body check now logs a report every 30
+  frames (copies, bodies found, brightness). Captured clips are not
   yet cleaned up after review. The earlier lost connection was the phone
   leaving home Wi-Fi, not a crash.
 - adb over Wi-Fi: if the IP:port connect is refused, `adb kill-server`

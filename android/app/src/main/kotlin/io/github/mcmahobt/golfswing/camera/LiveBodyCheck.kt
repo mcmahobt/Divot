@@ -75,6 +75,16 @@ class LiveBodyCheck(
             history.addLast(Point(t, h ?: Float.NaN))
             while (history.isNotEmpty() && t - history.first().tUs > 10_000_000) history.removeFirst()
         }
+        ticks++
+        if (h != null) found++
+        if (ticks % 30 == 0) {
+            Log.i(
+                TAG,
+                "Body check last 30 frames: copied $copied, body found $found, upright=${rotate}, " +
+                    "brightness ${"%.0f".format(brightness)}, hands ${"%.2f".format(lastHeight)}",
+            )
+            copied = 0; found = 0
+        }
         val spentMs = (System.nanoTime() - started) / 1_000_000
         handler.postDelayed({ tick() }, maxOf(0L, 100L - spentMs))
     }
@@ -88,6 +98,8 @@ class LiveBodyCheck(
             }
         }
         if (!ok) { raw.recycle(); return null }
+        copied++
+        brightness = averageBrightness(raw)
         val turned = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, Matrix().apply { postRotate(sensorOrientation.toFloat()) }, true)
         val tracker = tracker ?: return null
         val ms = System.nanoTime() / 1_000_000
@@ -109,6 +121,21 @@ class LiveBodyCheck(
         val torso = hypot(shX - hipX, shY - hipY)
         if (torso < 1f) return null
         return (hipY - (p.y[15] + p.y[16]) / 2 * h) / torso
+    }
+
+    private var ticks = 0
+    private var copied = 0
+    private var found = 0
+    private var brightness = 0.0
+
+    /** Mean of R, G and B over a sparse grid, 0..255. */
+    private fun averageBrightness(b: Bitmap): Double {
+        var sum = 0L; var n = 0
+        for (y in 0 until b.height step 9) for (x in 0 until b.width step 9) {
+            val c = b.getPixel(x, y)
+            sum += ((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255); n += 3
+        }
+        return if (n > 0) sum.toDouble() / n else 0.0
     }
 
     // PixelCopy needs a thread other than the one waiting for it.

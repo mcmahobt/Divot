@@ -46,15 +46,19 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
         rec.start(preview)
         // Wait for the first frames, so we know which clock the camera uses.
         var waited = 0
-        while (rec.bootClock == null && waited < 3000) { delay(50); waited += 50 }
-        val boot = rec.bootClock ?: true
+        while (rec.bootClock == null && waited < 3000 && !stopped) { delay(50); waited += 50 }
+        if (stopped) { rec.stop(); return }  // Stop was tapped while starting.
+        val boot = rec.bootClock ?: error("The camera sent no frames")
         body = LiveBodyCheck(context, view, rec.sensorOrientation, rec::nowUs).also { it.start() }
         listener = ImpactListener(context, boot) { t, peak, ratio -> scope.launch { onImpact(t, peak, ratio) } }.also { it.start() }
         status = "Listening. Swing when ready."
         Log.i(TAG, "Hands-free started: ${option.label}, clock=${if (boot) "boot" else "monotonic"}")
     }
 
+    @Volatile private var stopped = false
+
     fun stop() {
+        stopped = true
         listener?.stop(); listener = null
         body?.stop(); body = null
         recorder?.stop(); recorder = null

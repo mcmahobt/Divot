@@ -58,6 +58,8 @@ class TestRecorder(private val context: Context) {
             val req = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                 surfaces.forEach { addTarget(it) }
                 set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(option.fps, option.fps))
+                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
             }.build()
             if (session is CameraConstrainedHighSpeedCaptureSession) {
                 session.setRepeatingBurst(session.createHighSpeedRequestList(req), null, handler)
