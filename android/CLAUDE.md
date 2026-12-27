@@ -1,4 +1,4 @@
-# Golf Swing Analyzer (Android)
+﻿# Golf Swing Analyzer (Android)
 Phone app that imports or films a golf swing, tracks body and clubhead,
 shows it in rotatable 3D, and reviews it against pro data.
 Status: step 1 in progress. Done: import, real frame timestamps, frame
@@ -253,3 +253,7 @@ is measured (target under 30 s, a guess).
   top, impact (clubhead at ball) and finish all look right; body found in
   all 67 downswing frames, wrist visibility min 0.55. Step 1 signed off.
   Hands-free body check now also runs on the GPU (untested there).
+  Other range clips: 9-iron 5 swings in 151 s, 5-iron 6 swings in 183 s
+  (golfer said 5; one has finish only 0.18 s after impact, conf 0.87),
+  mixed 4 swings in 129 s (true count unknown). All 4 clips: 20 swings,
+  604 s, about 30 s per swing. Tempo ratios 1.3 to 2.0 : 1.

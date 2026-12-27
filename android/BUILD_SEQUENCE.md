@@ -11,7 +11,9 @@ Last updated: 2026-12-27.
 - [x] Samsung Slow motion read at true 240 fps (real time, not 8x slow)
 - [x] Body tracking with skeleton overlay
 - [x] Finds swings by itself in a long clip (7-iron clip: 5 of 5)
-- [ ] Finder tried on the other 3 range clips (9-iron, 5-iron, mixed)
+- [x] Finder tried on the other 3 range clips: 9-iron 5 (you said about 5),
+      5-iron 6 (you said 5; one may be a warm-up), mixed 4 (not counted).
+      All 4 clips: 20 swings, about 30 s per swing.
 - [x] Skeleton holds through the downswing on a range clip (7-iron swing 2:
       body in 67 of 67 downswing frames, joints on the body by eye)
 - [x] Swing moments (address, top, impact, finish) checked by eye on frames
@@ -28,7 +30,7 @@ Step 1 sign-off test (from the brief): import a real 240 fps clip, swings
 found without help, skeleton holds through the downswing, 3D turns
 smoothly, Discard deletes, time per swing measured.
 All six met on 2026-12-27 with the 7-iron range clip. Open extras: saved
-swings list, delete original, finder on the other 3 range clips.
+swings list, delete original.
 
 ## Step 2. Hands-free recording
 - [x] Phone's real camera limits for other apps (240 fps at 1080p works)
