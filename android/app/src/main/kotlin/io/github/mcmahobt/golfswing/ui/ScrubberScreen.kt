@@ -51,7 +51,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
-fun ScrubberScreen(vm: ScrubberViewModel) {
+fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.open(uri)
     }
@@ -69,6 +69,7 @@ fun ScrubberScreen(vm: ScrubberViewModel) {
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(onClick = onCamera) { Text("Camera") }
                 Button(onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }) { Text("Import video") }

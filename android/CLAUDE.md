@@ -145,6 +145,15 @@ is measured (target under 30 s, a guess).
   No pro ranges shown. Test clip 1: tempo 0.54/0.47 s (1.1:1), spine tilt
   32 deg, knee bend 37 deg, tilt change -3.8 deg, hips toward ball 17%,
   hands outside 14% (low confidence). Not yet checked by hand on a frame.
+- Step 2, camera speed (camera/CameraProbe.kt, "Camera" button): what the
+  S22 offers third-party apps via Camera2. Normal video: 30 fps max at 720p,
+  1080p and 4K (no 60 fps). Constrained high-speed mode: 120 and 240 fps at
+  1920x1080 and 1280x720 (1920x824 up to 120), on back cameras 0 (main) and
+  2 (ultra-wide) and the front cameras. A 5 s test recorder
+  (camera/TestRecorder.kt) is built but no clip recorded yet, so the real
+  timing in an app-recorded 240 fps file is untested. Test files go to
+  Android/data/<package>/files/camera_test. Launch from adb with
+  --ez camera_test true.
 - Pose models are downloaded by the build into app/src/main/assets (gitignored).
   APK is arm64-only, about 99 MB.
 - Still needed: a real Samsung Slow motion clip from the S22, to see how it
