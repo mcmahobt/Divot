@@ -62,7 +62,8 @@ swings list, delete original.
 - [x] Clubhead model in the app (ONNX Runtime, MIT), tested on the phone:
       median miss about 7 px, same as the PC
 - [x] Fast enough: 4 threads, 11 ms/frame, 7-iron clip 29 s per swing
-- [ ] Tracker that fills frames the detector misses
+- [x] Tracker: smooths the path and fills gaps up to 70 ms (typical
+      miss 6.9 to 4.2 px; tuned on one clip)
 - [ ] Clubhead path drawn in video and 3D (replaces the hands path)
 - [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
 - [ ] Club path, plane and over-the-top measured from the clubhead

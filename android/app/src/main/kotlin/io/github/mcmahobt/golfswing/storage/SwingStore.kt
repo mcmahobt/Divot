@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.swing.Measurement
@@ -85,6 +86,12 @@ object SwingStore {
             )
         }
         json.put("measurements", Measurements.toJson(measurements))
+        val (fw, fh) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
+        val tracked = ClubTrack.track(
+            (swing.start..swing.end).map { poses.getOrNull(it)?.club },
+            LongArray(swing.end - swing.start + 1) { info.realTimesUs[swing.start + it] },
+            fw.toFloat() / fh, swing.events?.let { info.realTimesUs[it.impact] },
+        )
         val frames = JSONArray()
         for (i in swing.start..swing.end) {
             val p = poses.getOrNull(i)
@@ -95,6 +102,9 @@ object SwingStore {
                 p.club?.let { c ->
                     f.put("club", JSONObject().put("x", c.x.r4()).put("y", c.y.r4()).put("vis", c.visible.r4()).put("peak", c.peak.r4()))
                 }
+            }
+            tracked[i - swing.start]?.let { c ->
+                f.put("clubTrack", JSONObject().put("x", c.x.r4()).put("y", c.y.r4()).put("est", c.estimated))
             }
             frames.put(f)
         }

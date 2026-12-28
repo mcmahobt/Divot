@@ -297,4 +297,15 @@ is measured (target under 30 s, a guess).
   the labels (1080x1920 px): training swings median 6.9 px, held-out swing
   6.6 px, 95 to 97% within 20 px, visible/hidden right on all 286. Path is
   jagged frame to frame: needs smoothing (tracker step).
+- Clubhead tracker (club/ClubTrack.kt): Kalman, constant acceleration per
+  axis (shared covariance), then RTS backward pass, per swing. Detection
+  noise 6 px / heatmap peak (picture scaled to 1920 tall), jerk noise 1e13,
+  x300 within 80 ms of impact. Detections over chi2 16 ignored; 3 in a row
+  restart the track. Gaps up to 70 ms filled and marked est. Saved as
+  "clubTrack" {x, y, est} per frame in swing.json; Video view draws it
+  solid, filled parts dashed. Tuned on the 7-iron clip only. Phone matches
+  the PC version within 0.2 px. Against labels: 6.9 px raw to 4.2 px
+  (90% within 12 px); near impact 11 to 9 px; a 12-frame gap filled to
+  about 6 px. 68 frames filled over 5 swings (club behind the legs after
+  impact, 11 to 13 frames each).
 

@@ -21,7 +21,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.pose.PoseFrame
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.PoseTracker
 import androidx.compose.foundation.layout.Arrangement
@@ -387,37 +390,50 @@ private fun SkeletonOverlay(pose: PoseFrame, imageW: Int, imageH: Int, modifier:
 }
 
 /**
- * Clubhead from our model: path through the selected swing up to the frame on
- * screen (fainter where the model was less sure), and a ring on this frame.
- * Hidden frames (visible < 0.5) are skipped. Gaps are not filled yet.
+ * Clubhead path through the selected swing up to the frame on screen, smoothed
+ * by ClubTrack. Solid where the model saw the clubhead, dashed and faint where
+ * the gap was filled. Outside a swing: the raw detection only.
  */
 @Composable
 private fun ClubOverlay(vm: ScrubberViewModel, done: TrackingState.Done, imageW: Int, imageH: Int, modifier: Modifier) {
     val poses = done.result.poses
+    val info = (vm.state as? ScreenState.Loaded)?.info
     val i = vm.frameIndex
-    val s = vm.swings.getOrNull(vm.selectedSwing)
-    val from = if (s != null && i in s.start..s.end) s.start else i
+    val s = vm.swings.getOrNull(vm.selectedSwing)?.takeIf { i in it.start..it.end }
+    val track = remember(done, s, info) {
+        if (s == null || info == null) null
+        else ClubTrack.track(
+            (s.start..s.end).map { poses.getOrNull(it)?.club },
+            LongArray(s.end - s.start + 1) { info.realTimesUs[s.start + it] },
+            imageW.toFloat() / imageH, s.events?.let { info.realTimesUs[it.impact] },
+        )
+    }
+    val pink = Color(0xFFFF3B6B)
+    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
     Canvas(modifier) {
         val scale = minOf(size.width / imageW, size.height / imageH)
         val w = imageW * scale
         val h = imageH * scale
         val left = (size.width - w) / 2
         val top = (size.height - h) / 2
-        var prev: Offset? = null
-        var prevIdx = -10
-        for (k in from..i) {
-            val c = poses.getOrNull(k)?.club
-            if (c == null || c.visible < 0.5f) { prev = null; continue }
-            val o = Offset(left + c.x * w, top + c.y * h)
-            val p = prev
-            if (p != null && k - prevIdx <= 3) {
-                drawLine(Color(0xFFFF3B6B).copy(alpha = 0.35f + 0.5f * c.peak), p, o, 3.dp.toPx(), cap = StrokeCap.Round)
-            }
-            prev = o; prevIdx = k
+        fun at(x: Float, y: Float) = Offset(left + x * w, top + y * h)
+        if (s == null || track == null) {
+            val c = poses.getOrNull(i)?.club
+            if (c != null && c.visible >= 0.5f) drawCircle(pink, 9.dp.toPx(), at(c.x, c.y), style = Stroke(3.dp.toPx()))
+            return@Canvas
         }
-        val c = poses.getOrNull(i)?.club
-        if (c != null && c.visible >= 0.5f) {
-            drawCircle(Color(0xFFFF3B6B), 9.dp.toPx(), Offset(left + c.x * w, top + c.y * h), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+        for (k in 1..(i - s.start)) {
+            val a = track[k - 1] ?: continue
+            val b = track[k] ?: continue
+            val est = a.estimated || b.estimated
+            drawLine(
+                pink.copy(alpha = if (est) 0.5f else 0.9f), at(a.x, a.y), at(b.x, b.y), 3.dp.toPx(),
+                cap = StrokeCap.Round, pathEffect = if (est) dash else null,
+            )
+        }
+        val c = track.getOrNull(i - s.start)
+        if (c != null) {
+            drawCircle(pink.copy(alpha = if (c.estimated) 0.5f else 1f), 9.dp.toPx(), at(c.x, c.y), style = Stroke(3.dp.toPx()))
         }
     }
 }
