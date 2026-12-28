@@ -12,3 +12,5 @@ captures/
 # Never commit real swing video.
 *.mp4
 *.mov
+# Clubhead model: trained on real swing pictures, kept out until decided.
+*.onnx

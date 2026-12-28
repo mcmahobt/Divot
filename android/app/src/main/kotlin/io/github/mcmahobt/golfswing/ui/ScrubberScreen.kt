@@ -123,6 +123,7 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
             val pose = vm.currentPose
             if (pose != null && vm.showSkeleton && !vm.labelling) {
                 SkeletonOverlay(pose, f.width, f.height, Modifier.fillMaxSize())
+                if (done != null) ClubOverlay(vm, done, f.width, f.height, Modifier.fillMaxSize())
             }
             if (vm.labelling) ClubLabelOverlay(vm, f, Modifier.fillMaxSize())
         } else {
@@ -381,6 +382,42 @@ private fun SkeletonOverlay(pose: PoseFrame, imageW: Int, imageH: Int, modifier:
                 radius = 3.5.dp.toPx(),
                 center = pt(i),
             )
+        }
+    }
+}
+
+/**
+ * Clubhead from our model: path through the selected swing up to the frame on
+ * screen (fainter where the model was less sure), and a ring on this frame.
+ * Hidden frames (visible < 0.5) are skipped. Gaps are not filled yet.
+ */
+@Composable
+private fun ClubOverlay(vm: ScrubberViewModel, done: TrackingState.Done, imageW: Int, imageH: Int, modifier: Modifier) {
+    val poses = done.result.poses
+    val i = vm.frameIndex
+    val s = vm.swings.getOrNull(vm.selectedSwing)
+    val from = if (s != null && i in s.start..s.end) s.start else i
+    Canvas(modifier) {
+        val scale = minOf(size.width / imageW, size.height / imageH)
+        val w = imageW * scale
+        val h = imageH * scale
+        val left = (size.width - w) / 2
+        val top = (size.height - h) / 2
+        var prev: Offset? = null
+        var prevIdx = -10
+        for (k in from..i) {
+            val c = poses.getOrNull(k)?.club
+            if (c == null || c.visible < 0.5f) { prev = null; continue }
+            val o = Offset(left + c.x * w, top + c.y * h)
+            val p = prev
+            if (p != null && k - prevIdx <= 3) {
+                drawLine(Color(0xFFFF3B6B).copy(alpha = 0.35f + 0.5f * c.peak), p, o, 3.dp.toPx(), cap = StrokeCap.Round)
+            }
+            prev = o; prevIdx = k
+        }
+        val c = poses.getOrNull(i)?.club
+        if (c != null && c.visible >= 0.5f) {
+            drawCircle(Color(0xFFFF3B6B), 9.dp.toPx(), Offset(left + c.x * w, top + c.y * h), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
         }
     }
 }

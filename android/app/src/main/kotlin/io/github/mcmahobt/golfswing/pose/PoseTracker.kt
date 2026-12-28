@@ -28,7 +28,10 @@ class PoseFrame(
     val worldX: FloatArray,
     val worldY: FloatArray,
     val worldZ: FloatArray,
-)
+) {
+    /** Clubhead, filled in by ClubDetector on fully tracked frames. */
+    var club: io.github.mcmahobt.golfswing.club.ClubPoint? = null
+}
 
 /**
  * Runs MediaPipe Pose Landmarker over frames in time order (VIDEO mode).

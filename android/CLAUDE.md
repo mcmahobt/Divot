@@ -15,7 +15,8 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 ## Repo
 - Home: my fork github.com/mcmahobt/Divot. Remote "upstream" is my friend's
   original, rbisecke/Divot.
-- Divot is my friend's iPhone app (Swift, all rights reserved). Never change
+- Divot is my friend's iPhone app (Swift, all rights reserved). He has
+  given me explicit permission to use his repo (2026-12-27). Never change
   their files. The Android app lives only in android/, written fresh in
   Kotlin. Divot is a reference for ideas, not code to copy or port. The root
   CLAUDE.md is my friend's iOS notes and does not apply to android/.
@@ -50,6 +51,9 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 - Kotlin, Jetpack Compose, MediaPipe Pose Landmarker. Compare full vs heavy
   models on the phone. Keep the 3D step swappable for a golf-trained model.
 - Clubhead: small on-device detector plus a tracker for missed frames.
+  I may sell the app one day: use only permissively licensed parts
+  (Apache 2.0, MIT, BSD). No AGPL/GPL (so no Ultralytics YOLO) and no
+  non-commercial data or models.
   Reference: arxiv.org/pdf/2611.11515 (about 700 labelled frames).
 - Video: use real frame timestamps. Handle true 240 fps files and files
   stretched to 30 fps. At 60 fps or below, hide full-swing club path or
@@ -198,7 +202,7 @@ is measured (target under 30 s, a guess).
   laptop (281 ms/frame on M2 GPU, no phone version), 700 labelled DTL
   frames, Kalman + RTS smoother bridging gaps up to 15 frames, raised
   clubhead found from about 62% to 86% of frames. No dataset or model
-  released. Ultralytics YOLO is AGPL: check before using it in this app.
+  released. Ultralytics YOLO is AGPL: not used (see licence rule).
   Labelling tool (club/ClubLabels.kt, ui/ClubLabelUi.kt): Video view,
   "Mark clubhead (for training)"; press, slide with a 4x magnifier, lift
   to save; Not visible, Undo, step 1/2/4/8. Saves labels.json plus a JPEG
@@ -257,3 +261,40 @@ is measured (target under 30 s, a guess).
   (golfer said 5; one has finish only 0.18 s after impact, conf 0.87),
   mixed 4 swings in 129 s (true count unknown). All 4 clips: 20 swings,
   604 s, about 30 s per swing. Tempo ratios 1.3 to 2.0 : 1.
+- Clubhead labels by script (PC, scratch folder only, never the repo):
+  pull each pending swing (clip.mp4 + swing.json) from the phone; per sampled
+  frame (every 8th, every 4th top to impact) take motion vs frames 2 before
+  and after, mask the body with thick limb lines, keep motion 0.35 to 2.6
+  torso lengths from the hands, pick the main direction (3 deg histogram)
+  and the farthest 5% of points. Checked every frame by eye on contact
+  sheets: about 90% right. Misses: takeaway (picks the leg), downswing
+  blur behind the back, just after impact (club behind the legs).
+  19 swings (one 5-iron swing dropped: a bystander walked in):
+  1,109 frames, 968 OK, 31 moved by hand, 52 not visible, 58 clicked by the
+  golfer in a local review page (all visible). Total 1,057 with clubhead.
+  Labels use clip frame numbers, not the
+  app's source frame numbers, so the app's marking screen won't show them.
+- Clubhead model v1 (PC, PyTorch CPU, from scratch, no pretrained weights,
+  2026-12-27): input 192x192 RGB crop centered on the hands (pose), side
+  5.6 torso lengths, values /255 - 0.5, NCHW. Outputs: heat 48x48 logits
+  (sigmoid; cell = 4 px, center at 4c+1.5) and vis logit. About 430k
+  parameters, ONNX 1.7 MB (opset 17), 4 ms per crop on the PC CPU.
+  Trained 150 passes (29 min) on 933 crops from 16 swings; tested on 3
+  held-out swings (7-iron, 9-iron, hybrid, 176 crops): median error 1.3
+  crop px (about 6 px on the 1080x1920 picture), 90% within 3.3 crop px
+  (about 16 px), visible/hidden right 99.4%. Caveat: one golfer, one day,
+  one range, and most labels came from the auto-mark script, so this will
+  be worse on new places and light.
+  In the app (club/ClubDetector.kt, ONNX Runtime 1.32 Android, MIT): runs
+  after pose on every pass-3 frame (and every frame of short clips), saved
+  as "club" {x, y, vis, peak} per frame in swing.json, drawn as a pink ring
+  and path in the Video view. Model asset club_v1.onnx is gitignored (*.onnx)
+  until decided. APK grew 99 to 142 MB (ONNX Runtime; a smaller build
+  exists, not tried). 7-iron clip on the phone, 2 threads: 17.5 ms/frame,
+  2,626 frames in 46 s; whole clip 164.6 s vs 141 s before (about 33 s per
+  swing, over the 30 s target). With 4 threads: 11.0 ms/frame, 28.9 s;
+  whole clip 145.4 s (29 s per swing, under target), same 5 swings. Against
+  the labels (1080x1920 px): training swings median 6.9 px, held-out swing
+  6.6 px, 95 to 97% within 20 px, visible/hidden right on all 286. Path is
+  jagged frame to frame: needs smoothing (tracker step).
+

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.os.SystemClock
+import io.github.mcmahobt.golfswing.club.ClubDetector
 import io.github.mcmahobt.golfswing.video.VideoInfo
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,6 +18,8 @@ class TrackResult(
     val totalMs: Long,
     /** Frame ranges that were tracked, when only parts of a long clip were (ScanRun). Null = all. */
     val windows: List<IntRange>? = null,
+    /** Time spent finding the clubhead, ms. */
+    val clubMs: Long = 0,
 ) {
     val framesWithBody: Int get() = poses.count { it != null }
     val poseMsPerFrame: Double get() = if (poses.isEmpty()) 0.0 else poseMs.toDouble() / poses.size
@@ -41,6 +44,8 @@ object TrackRun {
         var poseMs = 0L
         val retriever = MediaMetadataRetriever()
         val tracker = PoseTracker(context, model)
+        val club = ClubDetector(context)
+        var clubMs = 0L
         try {
             retriever.setDataSource(context, info.uri)
             val metaCount = retriever
@@ -64,16 +69,23 @@ object TrackRun {
                     if (ts <= lastTs) ts = lastTs + 1
                     lastTs = ts
                     val t1 = SystemClock.elapsedRealtime()
-                    poses[idx] = tracker.detect(bmp, ts)
+                    val p = tracker.detect(bmp, ts)
+                    poses[idx] = p
                     poseMs += SystemClock.elapsedRealtime() - t1
+                    if (p != null) {
+                        val t2 = SystemClock.elapsedRealtime()
+                        p.club = club.detect(bmp, p)
+                        clubMs += SystemClock.elapsedRealtime() - t2
+                    }
                     bmp.recycle()
                 }
                 i += count
                 onProgress(i, total)
             }
-            return TrackResult(model, poses, decodeMs, poseMs, SystemClock.elapsedRealtime() - start)
+            return TrackResult(model, poses, decodeMs, poseMs, SystemClock.elapsedRealtime() - start, clubMs = clubMs)
         } finally {
             tracker.close()
+            club.close()
             retriever.release()
         }
     }

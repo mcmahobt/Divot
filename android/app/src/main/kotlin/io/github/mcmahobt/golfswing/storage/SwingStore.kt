@@ -72,6 +72,7 @@ object SwingStore {
             .put("timestampFps", info.timestampFps)
             .put("captureFps", info.captureFps?.toDouble() ?: JSONObject.NULL)
             .put("timeScale", info.timeScale)
+            .put("clubModel", io.github.mcmahobt.golfswing.club.ClubDetector.ASSET)
             .put("timesNote", "event and frame times are real (filmed) time, microseconds")
         swing.events?.let { e ->
             json.put(
@@ -91,6 +92,9 @@ object SwingStore {
             if (p != null) {
                 f.put("x", p.x.toJson()).put("y", p.y.toJson()).put("v", p.visibility.toJson())
                     .put("wx", p.worldX.toJson()).put("wy", p.worldY.toJson()).put("wz", p.worldZ.toJson())
+                p.club?.let { c ->
+                    f.put("club", JSONObject().put("x", c.x.r4()).put("y", c.y.r4()).put("vis", c.visible.r4()).put("peak", c.peak.r4()))
+                }
             }
             frames.put(f)
         }
@@ -179,5 +183,6 @@ object SwingStore {
         }
     }
 
+    private fun Float.r4() = (this * 10000).toInt() / 10000.0
     private fun FloatArray.toJson() = JSONArray().also { a -> forEach { a.put((it * 10000).toInt() / 10000.0) } }
 }

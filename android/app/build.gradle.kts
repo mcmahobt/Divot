@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.onnxruntime.android)
 }
 
 // Pose models are downloaded at build time (Apache 2.0, from Google) and kept

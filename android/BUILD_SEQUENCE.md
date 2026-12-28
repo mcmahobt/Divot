@@ -51,9 +51,17 @@ swings list, delete original.
 ## Step 4. Clubhead path (irons first)
 - [x] Clubhead marking tool on the phone
 - [x] Range footage filmed (4 clips, about 20 iron swings)
-- [ ] You: mark about 700 frames (now practical: clips open fast)
-- [ ] Check the licence of the detector software before using it
-- [ ] Train a small detector, put it on the phone
+- [x] Auto-mark about 1,100 frames (PC script, checked by Claude by eye):
+      999 with a clubhead, 52 not visible. Kept off GitHub.
+- [x] You: checked the 58 frames Claude was unsure about
+      (label set done: 1,109 frames, 1,057 with a clubhead)
+- [x] Licence decided: permissive only (Apache/MIT/BSD), so the app can be
+      sold later. No Ultralytics YOLO (AGPL).
+- [x] Clubhead model trained on the PC (own small model, from scratch):
+      held-out swings, median miss about 6 px, 99% visible/hidden right
+- [x] Clubhead model in the app (ONNX Runtime, MIT), tested on the phone:
+      median miss about 7 px, same as the PC
+- [x] Fast enough: 4 threads, 11 ms/frame, 7-iron clip 29 s per swing
 - [ ] Tracker that fills frames the detector misses
 - [ ] Clubhead path drawn in video and 3D (replaces the hands path)
 - [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
@@ -74,5 +82,5 @@ swings list, delete original.
 
 ## Overall
 Step 1 signed off (extras left: saved swings list, delete original). Step 2 built, waiting
-on a real-swing test. Step 3 mostly built. Step 4 is the next big piece
-and starts with your marking. Steps 5 and 6 not started.
+on a real-swing test. Step 3 mostly built. Step 4 is the next big piece:
+labels done, detector next. Steps 5 and 6 not started.

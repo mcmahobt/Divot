@@ -3,6 +3,7 @@ package io.github.mcmahobt.golfswing.pose
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import io.github.mcmahobt.golfswing.club.ClubDetector
 import io.github.mcmahobt.golfswing.swing.SwingFinder
 import io.github.mcmahobt.golfswing.video.KeyframeReader
 import io.github.mcmahobt.golfswing.video.VideoInfo
@@ -159,14 +160,20 @@ object ScanRun {
             val fineFrames = merged.sumOf { it.last - it.first + 1 }
             total = done + fineFrames
             val fine = PoseTracker(context, model)
+            val club = ClubDetector(context)
+            var clubMs = 0L
             for (w in merged) {
-                track(context, model, reader, fine, info, w, { true }, job) { idx, p ->
+                track(context, model, reader, fine, info, w, { true }, job, club, { clubMs += it }) { idx, p ->
                     poses[idx] = p
                     done++
                     if (done % 16 == 0) onProgress(done, total)
                 }.also { decodeMs += it.first; poseMs += it.second }
             }
             fine.close()
+            club.close()
+            Log.i(TAG, String.format(Locale.US, "Clubhead: %d frames in %.1f s (%.1f ms/frame), visible in %d",
+                poses.count { it?.club != null }, clubMs / 1000.0, clubMs.toDouble() / maxOf(1, poses.count { it?.club != null }),
+                poses.count { (it?.club?.visible ?: 0f) > 0.5f }))
             val windowsOut = merged
             val totalMs = SystemClock.elapsedRealtime() - start
             Log.i(TAG, String.format(Locale.US, "Scan totals: decode %.1f s (pass 2 file %.1f s, convert %.1f s), pose %.1f s", decodeMs / 1000.0, reader.feedMs / 1000.0, reader.convertMs / 1000.0, poseMs / 1000.0))
@@ -177,7 +184,7 @@ object ScanRun {
                     fineFrames, (totalMs - scanMs - checkMs) / 1000.0, totalMs / 1000.0,
                 ),
             )
-            return TrackResult(model, poses, decodeMs, poseMs, totalMs, windowsOut)
+            return TrackResult(model, poses, decodeMs, poseMs, totalMs, windowsOut, clubMs)
         }
     }
 
@@ -191,6 +198,8 @@ object ScanRun {
         range: IntRange,
         keep: (Long) -> Boolean,
         job: Job?,
+        club: ClubDetector? = null,
+        onClubMs: (Long) -> Unit = {},
         onPose: (idx: Int, p: PoseFrame?) -> Unit,
     ): Pair<Long, Long> {
         var dMs = 0L
@@ -204,6 +213,11 @@ object ScanRun {
             val t1 = SystemClock.elapsedRealtime()
             val p = if (ts > tracker.lastTs) tracker.detect(bmp, ts) else null
             pMs += SystemClock.elapsedRealtime() - t1
+            if (club != null && p != null) {
+                val t2 = SystemClock.elapsedRealtime()
+                p.club = club.detect(bmp, p)
+                onClubMs(SystemClock.elapsedRealtime() - t2)
+            }
             onPose(idx, p)
             t0 = SystemClock.elapsedRealtime()
         }
