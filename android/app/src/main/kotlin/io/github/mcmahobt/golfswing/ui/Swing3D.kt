@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.mcmahobt.golfswing.club.ClubDepth
+import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.pose.BodyProfile
 import io.github.mcmahobt.golfswing.pose.BodyProfileStore
 import io.github.mcmahobt.golfswing.pose.Cleanup3D
@@ -51,6 +53,7 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
     val from = s?.start ?: 0
     val to = s?.end ?: -1
 
+    var cleanScale = 1f
     val cleaned = remember(done, vm.selectedSwing, profile) {
         if (to < from) return@remember null
         val t0 = System.nanoTime()
@@ -65,7 +68,26 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
                 raw.size, (System.nanoTime() - t0) / 1e6, r.scale, r.estimatedHeightM,
             ),
         )
-        r.asPoses(raw)
+        r.asPoses(raw) to r.scale
+    }?.also { cleanScale = it.second }?.first
+    // Clubhead offsets from the hands for the whole swing, in raw world units.
+    val clubOff = remember(done, vm.selectedSwing) {
+        if (s == null || to < from) return@remember null
+        val (w, h) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
+        val raw = done.result.poses.slice(from..to)
+        val times = info.realTimesUs.copyOfRange(from, to + 1)
+        val track = ClubTrack.track(raw.map { it?.club }, times, w.toFloat() / h, s.events?.let { info.realTimesUs[it.impact] })
+        val t0 = System.nanoTime()
+        val off = ClubDepth.offsets(raw, track, times, s.events, from, w, h)
+        val ev = s.events
+        if (ev != null) {
+            val at = listOf("address" to ev.address, "top" to ev.top, "impact" to ev.impact, "finish" to ev.finish).joinToString(" ") { (n, k) ->
+                val o = off.getOrNull(k - from)
+                if (o == null) "$n -" else String.format(Locale.US, "%s %.2f,%.2f,%.2f", n, o[0], o[1], o[2])
+            }
+            Log.i("SwingTiming", String.format(Locale.US, "Club 3D: %d frames in %.1f ms. %s", off.count { it != null }, (System.nanoTime() - t0) / 1e6, at))
+        }
+        off.takeIf { a -> a.any { it != null } }
     }
     val trailFrom = (s?.events?.address ?: from) - from
     val trailTo = (s?.events?.finish ?: to) - from
@@ -78,6 +100,9 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
     } else {
         cleaned!![i] to cleaned.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(cleaned.size - 1))
     }
+    val clubScale = if (look == Look.RAW || !inSwing) 1f else cleanScale
+    val clubTrail = if (clubOff != null && to >= from) clubOff.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(clubOff.size - 1)) else emptyList()
+    val clubNow = if (clubOff != null && i in clubOff.indices) clubOff[i] else null
     val body = if (look == Look.BODY && inSwing) profile ?: BodyProfile(1.75f, 75f, false) else null
     val label = when {
         look == Look.RAW || !inSwing -> "Raw 3D"
@@ -101,14 +126,14 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label)
+        Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale)
         controls()
     }
     if (full) {
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().padding(8.dp)) {
-                    Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label)
+                    Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale)
                     controls()
                     if (to > from) {
                         Slider(

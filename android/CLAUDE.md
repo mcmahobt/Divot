@@ -308,4 +308,16 @@ is measured (target under 30 s, a guess).
   (90% within 12 px); near impact 11 to 9 px; a 12-frame gap filled to
   about 6 px. 68 frames filled over 5 swings (club behind the legs after
   impact, 11 to 13 frames each).
+- Clubhead in 3D (club/ClubDepth.kt, 2026-12-28): offset from the hands in
+  world metres. Left/right and up/down from the tracked 2D clubhead, scaled
+  by a weak-perspective fit of body joints (fit error about 8 px). Shaft
+  length = 2D hands-to-clubhead length at the settled address (7-iron clip:
+  0.80 to 0.83 m; perspective makes later 2D lengths up to 1.08, so the max
+  is not usable). Depth = what makes up that length; its sign comes from the
+  down-the-line pattern (toward camera on takeaway, away at the top, toward
+  coming down, away after impact, toward at the finish), flipping only where
+  depth is near 0 (dynamic programming). A guess built on that pattern, not
+  measured. Same sign pattern in all 5 swings. 3D view: orange = clubhead
+  path (faint where filled), grey shaft and dot on the current frame, faint
+  white = hands. Phone matches the PC version exactly; 10 to 27 ms per swing.
 

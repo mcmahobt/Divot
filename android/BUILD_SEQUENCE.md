@@ -64,7 +64,9 @@ swings list, delete original.
 - [x] Fast enough: 4 threads, 11 ms/frame, 7-iron clip 29 s per swing
 - [x] Tracker: smooths the path and fills gaps up to 70 ms (typical
       miss 6.9 to 4.2 px; tuned on one clip)
-- [ ] Clubhead path drawn in video and 3D (replaces the hands path)
+- [x] Clubhead path drawn in video and 3D (replaces the hands path;
+      3D depth is estimated from the swing pattern, not measured)
+- [x] You: 3D clubhead path looks right (2026-12-28)
 - [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
 - [ ] Club path, plane and over-the-top measured from the clubhead
 

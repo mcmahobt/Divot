@@ -40,7 +40,10 @@ import kotlin.math.sqrt
  * Rough 3D view of MediaPipe's world landmarks (metres, centred on the hips,
  * y down). Raw model output, no cleanup yet (that is step 3). Drag to rotate,
  * pinch to zoom, double-tap to return to the camera's view.
- * [trail] is the hands' path through the selected swing, drawn faintly.
+ * [trail] is the poses through the selected swing. [clubTrail] (same frames)
+ * and [clubNow] are clubhead offsets from the hands (x, y, z, estimated) in
+ * the pose's world units before [clubScale]; see ClubDepth. With them the
+ * orange path is the clubhead and the hands path is faint white.
  */
 @Composable
 fun Pose3DView(
@@ -49,6 +52,9 @@ fun Pose3DView(
     modifier: Modifier = Modifier,
     body: BodyProfile? = null,
     label: String = "Rough 3D",
+    clubTrail: List<FloatArray?> = emptyList(),
+    clubNow: FloatArray? = null,
+    clubScale: Float = 1f,
 ) {
     var yaw by remember { mutableFloatStateOf(0.6f) }
     // Fixed viewing height, slightly above eye level. Only turning around the golfer is allowed.
@@ -102,17 +108,35 @@ fun Pose3DView(
             // Arrow toward the camera (down-the-line view direction).
             drawLine(Color(0x8890CAF9), project(0f, floorY, -1.1f).first, project(0f, floorY, -0.7f).first, 5f)
 
-            // Hands path through the swing.
+            fun hands(p: PoseFrame) = floatArrayOf(
+                (p.worldX[15] + p.worldX[16] + p.worldX[19] + p.worldX[20]) / 4,
+                (p.worldY[15] + p.worldY[16] + p.worldY[19] + p.worldY[20]) / 4,
+                (p.worldZ[15] + p.worldZ[16] + p.worldZ[19] + p.worldZ[20]) / 4,
+            )
+            val hasClub = clubTrail.any { it != null }
+            // Hands path through the swing (faint when the clubhead path is shown).
             val path = Path()
             var started = false
             for (p in trail) {
                 if (p == null) continue
-                val (o, _) = project(
-                    (p.worldX[15] + p.worldX[16]) / 2, (p.worldY[15] + p.worldY[16]) / 2, (p.worldZ[15] + p.worldZ[16]) / 2,
-                )
+                val h = hands(p)
+                val (o, _) = project(h[0], h[1], h[2])
                 if (!started) { path.moveTo(o.x, o.y); started = true } else path.lineTo(o.x, o.y)
             }
-            if (started) drawPath(path, Color(0x88FFB74D), style = Stroke(width = 4f))
+            if (started) drawPath(path, if (hasClub) Color(0x44FFFFFF) else Color(0x88FFB74D), style = Stroke(width = if (hasClub) 3f else 4f))
+            // Clubhead path: solid where seen, faint where the tracker filled a gap.
+            fun head(p: PoseFrame, c: FloatArray): Offset {
+                val h = hands(p)
+                return project(h[0] + c[0] * clubScale, h[1] + c[1] * clubScale, h[2] + c[2] * clubScale).first
+            }
+            var prev: Offset? = null
+            for ((k, p) in trail.withIndex()) {
+                val c = clubTrail.getOrNull(k)
+                if (p == null || c == null) { prev = null; continue }
+                val o = head(p, c)
+                prev?.let { drawLine(Color(0xFFFFB74D).copy(alpha = if (c[3] > 0f) 0.4f else 0.9f), it, o, 5f, cap = StrokeCap.Round) }
+                prev = o
+            }
 
             if (pose != null && body != null) {
                 drawMannequin(pose, body, ::project, scale, camDist)
@@ -134,6 +158,14 @@ fun Pose3DView(
                     }
                 // Head: nose.
                 drawCircle(Color(0xFFFFE082), radius = 0.08f * scale, center = pts[0].first, style = Stroke(5f))
+            }
+            // Shaft and clubhead on this frame, drawn over the body.
+            if (pose != null && clubNow != null) {
+                val h = hands(pose)
+                val (ho, _) = project(h[0], h[1], h[2])
+                val co = head(pose, clubNow)
+                drawLine(Color(0xFFDDDDDD), ho, co, 4f, cap = StrokeCap.Round)
+                drawCircle(Color(0xFFFFB74D), radius = 0.035f * scale, center = co)
             }
             drawUs.longValue = (System.nanoTime() - t0) / 1000
         }
@@ -208,7 +240,7 @@ private fun DrawTime(drawUs: MutableLongState, label: String, modifier: Modifier
     Text(
         String.format(
             java.util.Locale.US,
-            "%s. Drag to turn, pinch to zoom. Green = left, orange = hands. %.1f ms",
+            "%s. Drag to turn, pinch to zoom. Green = left, orange = clubhead (depth estimated). %.1f ms",
             label,
             drawUs.longValue / 1000.0,
         ),
