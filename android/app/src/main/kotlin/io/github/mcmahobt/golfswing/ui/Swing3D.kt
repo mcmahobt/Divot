@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -49,29 +51,45 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
     var profile by remember { mutableStateOf(BodyProfileStore.load(context)) }
     var look by remember { mutableStateOf(Look.BODY) }
     var asking by remember { mutableStateOf(false) }
+    var growing by remember { mutableStateOf(false) }
     val s = vm.swings.getOrNull(vm.selectedSwing)
     val from = s?.start ?: 0
     val to = s?.end ?: -1
 
     var cleanScale = 1f
+    var cleanPitch = 0f
     val cleaned = remember(done, vm.selectedSwing, profile) {
         if (to < from) return@remember null
         val t0 = System.nanoTime()
         val raw = done.result.poses.slice(from..to)
         val times = info.realTimesUs.copyOfRange(from, to + 1)
         val addr = ((s?.events?.address ?: from) - from).coerceIn(0, raw.size - 1)
-        val r = Cleanup3D.clean(raw, times, addr, profile)
+        val (iw, ih) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
+        val r = Cleanup3D.clean(raw, times, addr, profile, iw, ih)
         Log.i(
             "SwingTiming",
             String.format(
-                Locale.US, "3D cleanup: %d frames in %.1f ms, scale %.2f, height from body %.2f m",
-                raw.size, (System.nanoTime() - t0) / 1e6, r.scale, r.estimatedHeightM,
+                Locale.US, "3D cleanup: %d frames in %.1f ms, scale %.2f, height from body %.2f m, camera tilt %.1f deg",
+                raw.size, (System.nanoTime() - t0) / 1e6, r.scale, r.estimatedHeightM, Math.toDegrees(r.pitch.toDouble()),
             ),
         )
-        r.asPoses(raw) to r.scale
-    }?.also { cleanScale = it.second }?.first
-    // Clubhead offsets from the hands for the whole swing, in raw world units.
-    val clubOff = remember(done, vm.selectedSwing) {
+        val poses3d = r.asPoses(raw)
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            // Debug builds only: cleaned joints for checking on the PC (stays in the app's cache).
+            runCatching {
+                val arr = org.json.JSONArray()
+                poses3d.forEachIndexed { k, p ->
+                    if (p != null) arr.put(org.json.JSONObject().put("tUs", times[k])
+                        .put("x", org.json.JSONArray(p.worldX.toList())).put("y", org.json.JSONArray(p.worldY.toList()))
+                        .put("z", org.json.JSONArray(p.worldZ.toList())))
+                }
+                java.io.File(context.cacheDir, "debug3d_swing${vm.selectedSwing + 1}.json").writeText(arr.toString())
+            }
+        }
+        Triple(poses3d, r.scale, r.pitch)
+    }?.also { cleanScale = it.second; cleanPitch = it.third }?.first
+    // Clubhead offsets from the hands for the whole swing, in raw world units, and the smoothed track.
+    val clubRaw = remember(done, vm.selectedSwing) {
         if (s == null || to < from) return@remember null
         val (w, h) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
         val raw = done.result.poses.slice(from..to)
@@ -89,9 +107,22 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
         }
         // Low frame rate: show the whole path as an estimate (faint).
         if (ClubTrack.fps(info.realTimesUs, from, to) < ClubTrack.MIN_FULL_FPS) off.forEach { it?.set(3, 1f) }
-        off.takeIf { a -> a.any { it != null } }
+        if (off.any { it != null }) off to track else null
     }
-    val trailFrom = (s?.events?.address ?: from) - from
+    // Club as drawn: scaled to the shown body, ball where the clubhead sat still before the
+    // takeaway, clubhead brought to the ball at impact (a guess, not measured).
+    val clubView = remember(clubRaw, cleaned, look) {
+        val (off, track) = clubRaw ?: return@remember null
+        val ev = s?.events ?: return@remember null
+        val (w, h) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
+        val useClean = look != Look.RAW && cleaned != null
+        val body = if (useClean) cleaned!! else done.result.poses.slice(from..to)
+        ClubDepth.forView(off, track, info.realTimesUs.copyOfRange(from, to + 1), ev.address - from, ev.impact - from,
+            body, if (useClean) cleanScale else 1f, w.toFloat() / h, if (useClean) cleanPitch else 0f)
+    }
+    val clubOff = clubView?.off
+    // The trace starts where the clubhead starts back (often 100 to 250 ms before the hands).
+    val trailFrom = clubView?.start ?: ((s?.events?.address ?: from) - from)
     val trailTo = (s?.events?.finish ?: to) - from
     val i = vm.frameIndex - from
     val inSwing = cleaned != null && i in cleaned.indices
@@ -102,9 +133,26 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
     } else {
         cleaned!![i] to cleaned.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(cleaned.size - 1))
     }
-    val clubScale = if (look == Look.RAW || !inSwing) 1f else cleanScale
+    val clubScale = 1f // clubView is already in the body's units
     val clubTrail = if (clubOff != null && to >= from) clubOff.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(clubOff.size - 1)) else emptyList()
     val clubNow = if (clubOff != null && i in clubOff.indices) clubOff[i] else null
+    // Trace colour by phase: green at address, orange at the top, red at the finish.
+    val trailColors = remember(vm.selectedSwing, trailFrom, trailTo) {
+        val ev = s?.events
+        if (ev == null || to < from) null else {
+            val tA = info.realTimesUs[from + trailFrom.coerceAtLeast(0)].toFloat(); val tT = info.realTimesUs[ev.top].toFloat()
+            val tF = info.realTimesUs[ev.finish].toFloat()
+            val green = Color(0xFF4CDF6A); val orange = Color(0xFFFFA726); val red = Color(0xFFFF3B3B)
+            (trailFrom..trailTo).map { k ->
+                val tk = info.realTimesUs[(from + k).coerceIn(0, info.realTimesUs.size - 1)].toFloat()
+                if (tk <= tT) lerp(green, orange, ((tk - tA) / (tT - tA).coerceAtLeast(1f)).coerceIn(0f, 1f))
+                else lerp(orange, red, ((tk - tT) / (tF - tT).coerceAtLeast(1f)).coerceIn(0f, 1f))
+            }
+        }
+    }
+    val traceTo = if (growing && inSwing) i - trailFrom.coerceAtLeast(0) else null
+    // Ball on the floor where the clubhead sat before the takeaway (x, z).
+    val ball = clubView?.ball?.let { floatArrayOf(it[0], it[2]) }
     val body = if (look == Look.BODY && inSwing) profile ?: BodyProfile(1.75f, 75f, false) else null
     val label3d = when {
         look == Look.RAW || !inSwing -> "Raw 3D"
@@ -125,19 +173,22 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
             Look.entries.forEach { l ->
                 FilterChip(selected = look == l, onClick = { look = l }, label = { Text(l.label) })
             }
+            FilterChip(selected = growing, onClick = { growing = !growing }, label = { Text("Trace as it plays") })
             TextButton(onClick = { asking = true }) { Text("Your body") }
             if (!full) TextButton(onClick = { full = true }) { Text("Full screen") }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale)
+        Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale,
+            trailColors = trailColors, traceTo = traceTo, ball = ball)
         controls()
     }
     if (full) {
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().padding(8.dp)) {
-                    Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale)
+                    Pose3DView(pose, trail, Modifier.weight(1f).fillMaxWidth(), body = body, label = label, clubTrail = clubTrail, clubNow = clubNow, clubScale = clubScale,
+            trailColors = trailColors, traceTo = traceTo, ball = ball)
                     controls()
                     if (to > from) {
                         Slider(

@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -55,6 +57,12 @@ fun Pose3DView(
     clubTrail: List<FloatArray?> = emptyList(),
     clubNow: FloatArray? = null,
     clubScale: Float = 1f,
+    /** Colour per trail frame (green back, orange at the top, red through); null = plain orange. */
+    trailColors: List<Color>? = null,
+    /** Draw the trails only up to this trail index (trace as the swing plays); null = whole swing. */
+    traceTo: Int? = null,
+    /** Ball on the floor (x, z), from the clubhead at address; null if unknown. */
+    ball: FloatArray? = null,
 ) {
     var yaw by remember { mutableFloatStateOf(0.6f) }
     // Fixed viewing height, slightly above eye level. Only turning around the golfer is allowed.
@@ -79,13 +87,14 @@ fun Pose3DView(
         ) {
             val t0 = System.nanoTime()
             val cy = cos(yaw); val sy = sin(yaw); val cp = cos(pitch); val sp = sin(pitch)
-            // Fit a person (about 2 m with arms up) below the buttons in the top corner, feet near the bottom.
+            // Fit the club at the top (about 2.4 m above the floor) below the buttons in the top
+            // corner, and leave room under the feet for the ball, which is nearer when seen face-on.
             val floorY = pose?.let { p -> (27..32).maxOf { p.worldY[it] } } ?: 0.9f
             val top = 56.dp.toPx(); val bottom = 22.dp.toPx()
             val avail = size.height - top - bottom
-            val scale = min(size.width / 1.6f, avail / 2.0f) * zoom
+            val scale = min(size.width / 1.8f, avail / 2.7f) * zoom
             val camDist = 4f
-            val feetY = top + avail * 0.97f
+            val feetY = top + avail * 0.88f
             val center = Offset(size.width / 2, feetY - floorY * scale)
 
             // Rotate about the vertical axis (yaw), then tilt (pitch), then perspective.
@@ -105,8 +114,27 @@ fun Pose3DView(
                 drawLine(grid, project(a, floorY, -1f).first, project(a, floorY, 1f).first, 2f)
                 drawLine(grid, project(-1f, floorY, a).first, project(1f, floorY, a).first, 2f)
             }
-            // Arrow toward the camera (down-the-line view direction).
-            drawLine(Color(0x8890CAF9), project(0f, floorY, -1.1f).first, project(0f, floorY, -0.7f).first, 5f)
+            // Which way is which: target line through the ball (away from the camera = toward the
+            // target, down the line), the ball, and labels at both ends.
+            val bx = ball?.get(0) ?: 0f
+            val bz = ball?.get(1) ?: 0f
+            val lineCol = Color(0xAAFFFFFF)
+            drawLine(lineCol, project(bx, floorY, bz - 1.3f).first, project(bx, floorY, bz + 1.6f).first, 3f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+            val tip = project(bx, floorY, bz + 1.6f).first
+            drawLine(lineCol, tip, project(bx - 0.1f, floorY, bz + 1.4f).first, 4f, cap = StrokeCap.Round)
+            drawLine(lineCol, tip, project(bx + 0.1f, floorY, bz + 1.4f).first, 4f, cap = StrokeCap.Round)
+            val paint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE; textSize = 12.sp.toPx(); isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true
+            }
+            fun label(text: String, x: Float, z: Float) {
+                val o = project(x, floorY, z).first
+                drawContext.canvas.nativeCanvas.drawText(text, o.x, o.y - 6f, paint)
+            }
+            label("TARGET", bx, bz + 1.75f)
+            label("CAMERA", bx, bz - 1.45f)
+            if (ball != null) drawCircle(Color.White, radius = 0.025f * scale, center = project(bx, floorY, bz).first)
 
             fun hands(p: PoseFrame) = floatArrayOf(
                 (p.worldX[15] + p.worldX[16] + p.worldX[19] + p.worldX[20]) / 4,
@@ -117,8 +145,9 @@ fun Pose3DView(
             // Hands path through the swing (faint when the clubhead path is shown).
             val path = Path()
             var started = false
-            for (p in trail) {
-                if (p == null) continue
+            val last = traceTo ?: trail.lastIndex
+            for ((k, p) in trail.withIndex()) {
+                if (p == null || k > last) continue
                 val h = hands(p)
                 val (o, _) = project(h[0], h[1], h[2])
                 if (!started) { path.moveTo(o.x, o.y); started = true } else path.lineTo(o.x, o.y)
@@ -132,9 +161,10 @@ fun Pose3DView(
             var prev: Offset? = null
             for ((k, p) in trail.withIndex()) {
                 val c = clubTrail.getOrNull(k)
-                if (p == null || c == null) { prev = null; continue }
+                if (p == null || c == null || k > last) { prev = null; continue }
                 val o = head(p, c)
-                prev?.let { drawLine(Color(0xFFFFB74D).copy(alpha = if (c[3] > 0f) 0.4f else 0.9f), it, o, 5f, cap = StrokeCap.Round) }
+                val col = trailColors?.getOrNull(k) ?: Color(0xFFFFB74D)
+                prev?.let { drawLine(col.copy(alpha = if (c[3] > 0f) 0.4f else 0.95f), it, o, 6f, cap = StrokeCap.Round) }
                 prev = o
             }
 
@@ -195,7 +225,8 @@ private fun DrawScope.drawMannequin(
         Triple(12, 14, 0.095f * armW), Triple(14, 16, 0.075f * armW),
         Triple(23, 25, 0.155f * hipW), Triple(25, 27, 0.105f),
         Triple(24, 26, 0.155f * hipW), Triple(26, 28, 0.105f),
-        Triple(27, 31, 0.08f), Triple(28, 32, 0.08f),
+        // Shoes: heel to toe, plus ankle to heel.
+        Triple(29, 31, 0.09f), Triple(30, 32, 0.09f), Triple(27, 29, 0.075f), Triple(28, 30, 0.075f),
         Triple(15, 19, 0.06f), Triple(16, 20, 0.06f),
     )
     class Piece(val depth: Float, val draw: () -> Unit)
@@ -240,7 +271,7 @@ private fun DrawTime(drawUs: MutableLongState, label: String, modifier: Modifier
     Text(
         String.format(
             java.util.Locale.US,
-            "%s. Drag to turn, pinch to zoom. Green = left, orange = clubhead (depth estimated). %.1f ms",
+            "%s. Drag to turn, pinch to zoom. Club trace: green back, orange top, red through (depth estimated). %.1f ms",
             label,
             drawUs.longValue / 1000.0,
         ),

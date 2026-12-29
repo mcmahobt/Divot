@@ -32,6 +32,11 @@ android {
     androidResources {
         noCompress += "task"
     }
+
+    // PC checks of the pure-Kotlin parts (3D cleanup, club tracking) on pulled swing.json files.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -42,6 +47,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.onnxruntime.android)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
 
 // Pose models are downloaded at build time (Apache 2.0, from Google) and kept

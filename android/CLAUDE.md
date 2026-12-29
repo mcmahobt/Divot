@@ -1,15 +1,11 @@
 ﻿# Golf Swing Analyzer (Android)
 Phone app that imports or films a golf swing, tracks body and clubhead,
 shows it in rotatable 3D, and reviews it against pro data.
-Status: step 1 in progress. Done: import, real frame timestamps, frame
-scrubber, MediaPipe body tracking (full or heavy) with skeleton overlay,
-automatic full-swing finding with Address/Top/Impact/Finish, manual mark,
-Save/Discard per swing with club choice and "Discard all the rest",
-rough 3D view (raw world landmarks, turns around the golfer only),
-body measurements per swing (Numbers view, saved in swing.json).
-Step 1 sign-off met on 2026-12-27 (see BUILD_SEQUENCE.md). Not done in
-step 1: putt/chip detection, a list of saved
-swings, deleting the original video.
+Status (2026-12-28, details in BUILD_SEQUENCE.md): step 1 signed off
+2026-12-27, step 3 (3D cleanup) signed off 2026-12-28, step 4 done for
+irons. Step 2 (hands-free recording) built, not yet tested with real swings.
+Next: step 5, review against pro data. Not done from step 1: putt/chip
+detection, a list of saved swings, deleting the original video.
 App is portrait-only for now (landscape squeezed the frame off screen).
 
 ## Repo
@@ -352,4 +348,81 @@ is measured (target under 30 s, a guess).
   Side finding: the trimmed clip the app saves loses Samsung's capture-fps
   tag, so reopening it alone reads as 30 fps (no swing found). Saved
   swings cannot be reopened yet; swing.json keeps timeScale.
+- 3D body rework (pose/Cleanup3D.kt, 2026-12-28; user said the feet moved
+  oddly). Found: after the old anchoring each raw foot still wandered 12 cm
+  typical, 34 max, and foot length jumped 6 to 16 cm. MediaPipe world puts
+  the hips at the origin every frame. Now: hips move left/right and
+  up/down as the hips do in the video (picture scale from body joints,
+  +-20 ms average); feet planted at address with Drillis and Contini
+  proportions (foot 0.152 x height, ankle height 0.039 x height); floor and
+  each ankle's distance set so both legs have the model's knee bend at
+  address; per frame the hips shift a little (video weight 1 for x and y,
+  0.3 toward/away from camera, trail leg weighted 3x as it is seen better)
+  so both legs reach their feet with the model's knee bend (max 175 deg),
+  +-25 ms average; legs re-solved with two-bone reach; trail heel lifts
+  about the ball of the foot, at least as much as the video shows and more
+  if the trail knee would bend past the model's. 7-iron swings 1 to 3,
+  knee angles L/R vs model: address 155-168/162-168 (model 172-176/162-166),
+  top 146-163/156-166 (145-156/168-170), impact 170-172/160-164
+  (174-177/155-157). Finish trail knee 92 to 99 vs model 107 to 129: still
+  too bent (open item). Hips move x -5..8, y -1..10, z -3..12 cm.
+  Debug builds write cache/debug3d_swingN.json (cleaned joints) when the
+  3D view opens; used to draw the body on the PC.
+- 3D view extras: club trace coloured green (address) to orange (top) to
+  red (finish); "Trace as it plays" chip draws the trails only up to the
+  current frame; dashed target line through the ball (clubhead at
+  address) with TARGET at the far end and CAMERA at the near end; shoes
+  drawn heel to toe.
+- 3D seen face-on (user, 2026-12-28: "not a normal body mechanic"): the body
+  bent sideways, legs crossed, ball about 1 m behind the golfer. Causes: the
+  pose model's depth (along the target line, not visible down the line) is
+  poor: it slants both legs about 30 cm toward the target from the hips;
+  the ball was taken at the swing finder's address, when the clubhead is
+  already moving (it starts 180 to 250 ms before the hands); near impact a
+  few pixels of 2D error make 30 to 40 cm of club depth error. Now
+  (Cleanup3D.fromVideo, ClubDepth.forView): every joint's left/right and
+  up/down from the picture (perspective, focal length guessed 0.8 x long
+  side); depth per bone from its length where the bone points along the
+  view, else the model's depth limited by the length; legs keep the model's
+  gap between the ankles (30 to 46 cm on the 7-iron swings, about shoulder
+  width) centred under the hips; knees between hip and ankle in depth;
+  ankles planted where the video and stance put them. Ball = clubhead where
+  it sat still (moved < 0.3% of the picture in 100 ms) before the takeaway;
+  trace starts there; clubhead depth pulled to the ball at impact over
+  +-50 ms (a guess, not measured). 3D view leaves room under the feet.
+  Skeleton height 1.58 m vs the 1.83 m setting (scale 1.16).
+  Same finding affects measurements: their settled-address window (170 to
+  12 ms before address) overlaps the clubhead starting back (not fixed).
+- 3D second round (user, 2026-12-28: "weird kink in the backswing path, and
+  the downswing body mechanics aren't right"; at impact the trail knee was
+  bent hard with the heel fully up). Causes and fixes:
+  Camera tilt: the range camera looks down about 17 to 24 deg (mat edges and
+  feet agree), so in the picture the lead foot sits about 10 cm higher than
+  the trail foot and forcing a level floor bent the legs. Now the tilt is
+  measured from the feet before address and heights are levelled (heights
+  only: turning the model's depth too tipped the spine 20 deg toward the
+  target). Spine side tilt seen face-on now: address 14 to 17 deg away from
+  the target, top 0, impact 16 to 18 (not checked against a real face-on
+  video). Knees: legs now fit the knee bend the video shows (2D angle,
+  +-25 ms), each hip moves up or down up to 8 cm for it; 7-iron and 9-iron
+  swings within about 5 deg of the video at address, top and impact
+  (exception: trail knee at the top shows 158 to 174 vs 172 to 179, and
+  one 7-iron lead knee at address 160 vs 172). Heel lift only as much as the
+  video shows (was raised further so the leg could reach; impact now 0 cm,
+  finish 2 to 5 cm). Arms: model arm lengths were 10 to 30% shorter than
+  the picture shows at address, lifting the hands and clubhead 5 to 8 cm;
+  arms now use the longest length the video shows (90th percentile).
+  Backswing kink: clubhead depth from shaft length jumps where the shaft is
+  nearly side-on (20 to 30 cm in one frame); depth now averaged over +-15 ms.
+  Club meets the ball at impact in all three directions over +-50 ms (was
+  depth only; it passed about 10 cm above the ball). Ball depth checked on
+  the picture: it sits just ahead of the trail foot on these swings.
+  Known: 3D shaft length still varies 0.35 to 1.17 m (perspective, not new).
+  Phone: cleanup 110 to 160 ms per swing (560 on the first), club 27 ms.
+  User: "Looks good" (2026-12-28). Step 3 signed off.
+- PC check of the 3D (no phone needed): app/src/test Swing3DCheck runs the
+  app's own Cleanup3D, ClubTrack and ClubDepth on pulled swing.json files
+  (set GOLF3D_INPUT to their folder; skipped otherwise) and writes
+  swing3d.json next to each. gradlew testDebugUnitTest --tests
+  "*Swing3DCheck". Phone and PC output match exactly.
 

@@ -4,7 +4,7 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-28. Step 4 (clubhead, irons) finished.
+Last updated: 2026-12-28. Step 3 (3D cleanup) signed off.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -43,10 +43,19 @@ swings list, delete original.
 - [x] Smoothing, fixed limb lengths, hands on the grip, feet planted
 - [x] Height sets the scale (Your body: ft, in, lb)
 - [x] Guessed joints shown faded; mannequin sized from height, weight, sex
-- [ ] Joint limits
-- [ ] Known club length (needs step 4)
-- [ ] You: say whether the 3D is good enough (last answer: needs changes;
-      units done, orange line must follow the clubhead, needs step 4)
+- [x] Body built from the video (left/right and up/down from the picture,
+      depth from bone lengths, stance from the pose model, centred under the
+      hips); feet planted with real proportions; camera tilt levelled; knee
+      bend follows the video (within about 5 deg on 6 swings checked); heel
+      lift only as the video shows
+- [x] 3D club trace by phase colour, trace-as-it-plays, target/camera
+      markers; ball where the club sat still; club meets the ball at impact
+      (guessed); backswing kink smoothed
+- [ ] Joint limits (extra, not needed for sign-off)
+- [ ] Known club length from the club chosen (extra; today: shaft length
+      measured at address)
+- [x] You: 3D is good enough ("Looks good", 2026-12-28, after two rounds
+      of changes)
 
 ## Step 4. Clubhead path (irons first)
 - [x] Clubhead marking tool on the phone
@@ -88,5 +97,6 @@ swings list, delete original.
 
 ## Overall
 Step 1 signed off (extras left: saved swings list, delete original). Step 2 built, waiting
-on a real-swing test. Step 3 mostly built. Step 4 is the next big piece:
-labels done, detector next. Steps 5 and 6 not started.
+on a real-swing test. Step 3 signed off (extras left: joint limits, club length from the
+club chosen). Step 4 finished for irons. Next: step 5, review against pro data, starting
+with the golfdb licence check. Step 6 not started.
