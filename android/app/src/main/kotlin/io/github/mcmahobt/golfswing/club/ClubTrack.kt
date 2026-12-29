@@ -8,7 +8,9 @@ class TrackedClub(val x: Float, val y: Float, val estimated: Boolean)
  * missed). Kalman filter with constant acceleration in each direction, then a
  * backward (RTS) pass, so every frame uses detections before and after it.
  * Detections far from the prediction are ignored; three such in a row restart
- * the track there. Gaps longer than [MAX_GAP_US] stay empty.
+ * the track there, with no smoothing or filling across the restart (that
+ * once threw filled points off the picture). Gaps longer than [MAX_GAP_US]
+ * stay empty.
  *
  * Tuned on the 7-iron range clip (2026-12-27) against the labels: typical miss
  * 6.9 px raw to about 4 px smoothed, near impact 11 to 9 px, a 12-frame gap
@@ -45,6 +47,7 @@ object ClubTrack {
         val xp = Array(n) { DoubleArray(3) }; val yp = Array(n) { DoubleArray(3) }; val pp = Array(n) { DoubleArray(9) }
         val fs = arrayOfNulls<DoubleArray>(n)
         val used = BooleanArray(n)
+        val restart = BooleanArray(n)
         var started = false
         var rej = 0
         for (k in 0 until n) {
@@ -71,6 +74,8 @@ object ClubTrack {
                     if (rej >= 3) { // lost it: restart here
                         init(px, py, pc, zx[k], zy[k], r2[k]); copy(px, xp[k]); copy(py, yp[k]); copy(pc, pp[k])
                         s = pc[0] + r2[k]; vx = 0.0; vy = 0.0; d = 0.0
+                        // Do not smooth back across a restart: the old track was lost.
+                        fs[k] = null; restart[k] = true
                     }
                 }
                 if (d < GATE) {
@@ -103,7 +108,7 @@ object ClubTrack {
             for (k in idx.first()..idx.last()) keep[k] = true
             for (j in 1 until idx.size) {
                 val a = idx[j - 1]; val b = idx[j]
-                if (timesUs[b] - timesUs[a] > MAX_GAP_US) for (k in a + 1 until b) keep[k] = false
+                if (timesUs[b] - timesUs[a] > MAX_GAP_US || restart[b]) for (k in a + 1 until b) keep[k] = false
             }
         }
         return Array(n) { k ->

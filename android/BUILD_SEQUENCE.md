@@ -68,7 +68,9 @@ swings list, delete original.
       3D depth is estimated from the swing pattern, not measured)
 - [x] You: 3D clubhead path looks right (2026-12-28)
 - [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
-- [ ] Club path, plane and over-the-top measured from the clubhead
+- [x] Club path, plane and over-the-top measured from the clubhead
+      (plane and over-the-top checked by eye on one swing; club path is a
+      low-confidence estimate, not checked against a launch monitor)
 
 ## Step 5. Review against pro data (irons first)
 - [ ] Check golfdb licence and video rights

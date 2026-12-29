@@ -320,4 +320,24 @@ is measured (target under 30 s, a guess).
   measured. Same sign pattern in all 5 swings. 3D view: orange = clubhead
   path (faint where filled), grey shaft and dot on the current frame, faint
   white = hands. Phone matches the PC version exactly; 10 to 27 ms per swing.
+- Tracker fix (2026-12-28): a restart no longer links the backward pass or
+  fills frames across it. Before, filled points near impact could land off
+  the picture (x -458 or 1531 px) in 4 of 20 swings. Now none; 7-iron
+  accuracy unchanged (4.2 px, near impact 9.2 px).
+- Club measurements (swing/Measurements.kt, from the 2D video, down the
+  line). Plane line = shaft at the settled address (ball through hands).
+  clubPlaneAngle (deg from ground); clubPlaneBack / clubPlaneDown =
+  clubhead distance from that line when the hands pass hip height going
+  back / coming down (% torso, + = above/outside, - = under/inside);
+  overTheTop = down minus back; clubPath = sideways speed across the plane
+  line over the last 8.5 ms before impact vs clubhead speed 20 to 40 ms
+  before (deg, + = in to out), LOW confidence: assumes the camera points
+  down the target line (5 deg turn = about 5 deg error), not checked
+  against a launch monitor. Perspective correction tried: about 0.3 deg,
+  left out. Body-only "hands outside" now only when there is no clubhead.
+  20 range swings: shaft angle 52 to 73 deg; going back -90 to +19 (mostly
+  inside); over the top 4 to 67 (mostly 25 to 65: club comes down above
+  where it went back); club path +3 to +12 deg in 16 swings, blank in 4
+  (clubhead not tracked through impact). Checked by eye on one 7-iron swing
+  (inside takeaway, down near the line). Phone matches PC within 0.1.
 

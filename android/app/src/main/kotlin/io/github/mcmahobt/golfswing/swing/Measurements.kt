@@ -1,5 +1,6 @@
 package io.github.mcmahobt.golfswing.swing
 
+import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,8 +29,8 @@ data class Measurement(
  * the video, not the 3D view). Down-the-line camera assumed. Distances are in
  * percent of torso length (shoulders to hips at address) until the golfer's
  * height is known. Only items on the brief's "OK to score" list.
- * Club path and plane need clubhead tracking (step 4); "hands path" is a
- * body-only stand-in until then.
+ * Club plane, over-the-top and path come from the tracked clubhead; the
+ * body-only "hands outside" stand-in is used only when there is no clubhead.
  */
 object Measurements {
 
@@ -105,11 +106,13 @@ object Measurements {
             "Positive means the hips moved toward the ball (early extension).",
         )
 
-        // Hands path stand-in for over-the-top: hand position (toward the ball, from the hips)
+        val club = clubMeasures(poses, t, w, h, e, torso, dir, dirConf)
+        out += club
+        // Hands path stand-in for over-the-top (only when the clubhead was not tracked): hand position (toward the ball, from the hips)
         // when the hands pass shoulder height going up and coming down.
         val up = crossing(poses, h, e.address, e.top, rising = true)
         val dn = crossing(poses, h, e.top, e.impact, rising = false)
-        if (up != null && dn != null) {
+        if (club.isEmpty() && up != null && dn != null) {
             fun handOut(i: Int): Double {
                 val f = poses[i]!!
                 return ((f.x[15] + f.x[16]) / 2.0 * w - (f.x[23] + f.x[24]) / 2.0 * w) * dir / torso * 100
@@ -141,6 +144,95 @@ object Measurements {
             )
         }
     }
+
+    /**
+     * Club plane and path from the tracked clubhead in the video (down-the-line).
+     * Plane line = shaft line at address: from the clubhead (ball) through the
+     * hands. Distances from it in % torso, positive = outside (farther from the
+     * golfer, above the line in the picture), negative = inside (under it).
+     */
+    private fun clubMeasures(
+        poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents,
+        torso: Double, dir: Double, dirConf: Confidence,
+    ): List<Measurement> {
+        val from = (e.address - 60).coerceAtLeast(0)
+        val to = (e.impact + 30).coerceAtMost(poses.size - 1)
+        if (to <= from) return emptyList()
+        val tr = ClubTrack.track(
+            (from..to).map { poses[it]?.club }, LongArray(to - from + 1) { t[from + it] }, w / h, t[e.impact],
+        )
+        fun club(i: Int): Pt? = tr.getOrNull(i - from)?.let { Pt(it.x * w.toDouble(), it.y * h.toDouble()) }
+        fun estimated(i: Int) = tr.getOrNull(i - from)?.estimated ?: true
+        fun hands(i: Int): Pt? = poses.getOrNull(i)?.let { f ->
+            Pt(HANDS.sumOf { f.x[it].toDouble() } / 4 * w, HANDS.sumOf { f.y[it].toDouble() } / 4 * h)
+        }
+        // Ball and hands at the settled address (frames just before the takeaway starts).
+        val pre = ((e.address - 40).coerceAtLeast(from) until e.address - 3).filter { club(it) != null && hands(it) != null }
+        if (pre.size < 5) return emptyList()
+        fun med(v: List<Double>) = v.sorted()[v.size / 2]
+        val ball = Pt(med(pre.map { club(it)!!.x }), med(pre.map { club(it)!!.y }))
+        val hA = Pt(med(pre.map { hands(it)!!.x }), med(pre.map { hands(it)!!.y }))
+        val len = dist(ball, hA)
+        if (len < 1) return emptyList()
+        val ux = (hA.x - ball.x) / len; val uy = (hA.y - ball.y) / len
+        var nx = -uy; var ny = ux
+        if (nx * dir < 0) { nx = -nx; ny = -ny }
+        fun off(p: Pt) = ((p.x - ball.x) * nx + (p.y - ball.y) * ny) / torso * 100
+        // Hands passing hip height, going back and coming down.
+        fun hipCross(a: Int, b: Int, rising: Boolean): Int? {
+            var prev: Double? = null
+            for (i in a..b) {
+                val f = poses.getOrNull(i) ?: continue
+                val above = ((f.y[23] + f.y[24]) / 2.0 * h) - hands(i)!!.y // positive = hands above hips
+                if (prev != null && club(i) != null) {
+                    if (rising && prev < 0 && above >= 0) return i
+                    if (!rising && prev > 0 && above <= 0) return i
+                }
+                prev = above
+            }
+            return null
+        }
+        val out = mutableListOf<Measurement>()
+        val angle = Math.toDegrees(atan2(ball.y - hA.y, abs(hA.x - ball.x)))
+        out += Measurement(
+            "clubPlaneAngle", "Shaft angle at address", angle, "deg", lower(Confidence.HIGH, dirConf),
+            "Angle of the shaft from the ground in the picture. This line is the plane line below.",
+        )
+        val up = hipCross((e.address - 10).coerceAtLeast(from), e.top, rising = true)
+        val dn = hipCross(e.top, e.impact, rising = false)
+        fun c(i: Int) = lower(if (estimated(i)) Confidence.LOW else Confidence.MEDIUM, dirConf)
+        if (up != null) out += Measurement(
+            "clubPlaneBack", "Clubhead vs plane line, going back", off(club(up)!!), "% torso", c(up),
+            "When the hands pass hip height on the backswing. Negative = under the line (inside), positive = above (outside).",
+        )
+        if (dn != null) out += Measurement(
+            "clubPlaneDown", "Clubhead vs plane line, coming down", off(club(dn)!!), "% torso", c(dn),
+            "When the hands pass hip height on the downswing. Negative = under the line (inside), positive = above (outside).",
+        )
+        if (up != null && dn != null) out += Measurement(
+            "overTheTop", "Over the top", off(club(dn)!!) - off(club(up)!!), "% torso", lower(c(up), c(dn)),
+            "Coming down minus going back, both at hip height. Positive = the club came down above (outside) the way it went back.",
+        )
+        // Club path: sideways speed across the plane line just before impact, against the
+        // clubhead speed 20 to 40 ms before impact (when it moves across the picture).
+        fun at(us: Long) = (from..to).minByOrNull { abs(t[it] - us) }!!
+        val i0 = at(t[e.impact] - 8_500); val i1 = e.impact
+        val j0 = at(t[e.impact] - 40_000); val j1 = at(t[e.impact] - 20_000)
+        val pi0 = club(i0); val pi1 = club(i1); val pj0 = club(j0); val pj1 = club(j1)
+        if (pi0 != null && pi1 != null && pj0 != null && pj1 != null && i1 > i0 && j1 > j0) {
+            val side = ((pi1.x - pi0.x) * nx + (pi1.y - pi0.y) * ny) / ((t[i1] - t[i0]) / 1e6)
+            val speed = dist(pj1, pj0) / ((t[j1] - t[j0]) / 1e6)
+            if (speed > 0) out += Measurement(
+                "clubPath", "Club path at impact", Math.toDegrees(atan2(side, speed)), "deg", Confidence.LOW,
+                "Positive = in to out, negative = out to in. Assumes the camera points straight down the target line: " +
+                    "a camera turned 5 degrees moves this by about 5. Needs a frame rate of 120 fps or more.",
+            )
+        }
+        return out
+    }
+
+    private val HANDS = intArrayOf(15, 16, 19, 20)
+    private fun lower(c1: Confidence, c2: Confidence) = if (c1.ordinal >= c2.ordinal) c1 else c2
 
     private fun dist(p: Pt, q: Pt) = hypot(p.x - q.x, p.y - q.y)
 
