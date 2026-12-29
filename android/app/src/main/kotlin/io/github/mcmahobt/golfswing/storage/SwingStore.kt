@@ -74,6 +74,7 @@ object SwingStore {
             .put("captureFps", info.captureFps?.toDouble() ?: JSONObject.NULL)
             .put("timeScale", info.timeScale)
             .put("clubModel", io.github.mcmahobt.golfswing.club.ClubDetector.ASSET)
+            .put("clubPathEstimate", ClubTrack.fps(info.realTimesUs, swing.start, swing.end) < ClubTrack.MIN_FULL_FPS)
             .put("timesNote", "event and frame times are real (filmed) time, microseconds")
         swing.events?.let { e ->
             json.put(

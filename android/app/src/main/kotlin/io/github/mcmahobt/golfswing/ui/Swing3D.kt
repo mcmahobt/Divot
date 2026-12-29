@@ -87,6 +87,8 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
             }
             Log.i("SwingTiming", String.format(Locale.US, "Club 3D: %d frames in %.1f ms. %s", off.count { it != null }, (System.nanoTime() - t0) / 1e6, at))
         }
+        // Low frame rate: show the whole path as an estimate (faint).
+        if (ClubTrack.fps(info.realTimesUs, from, to) < ClubTrack.MIN_FULL_FPS) off.forEach { it?.set(3, 1f) }
         off.takeIf { a -> a.any { it != null } }
     }
     val trailFrom = (s?.events?.address ?: from) - from
@@ -104,13 +106,15 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
     val clubTrail = if (clubOff != null && to >= from) clubOff.slice(trailFrom.coerceAtLeast(0)..trailTo.coerceAtMost(clubOff.size - 1)) else emptyList()
     val clubNow = if (clubOff != null && i in clubOff.indices) clubOff[i] else null
     val body = if (look == Look.BODY && inSwing) profile ?: BodyProfile(1.75f, 75f, false) else null
-    val label = when {
+    val label3d = when {
         look == Look.RAW || !inSwing -> "Raw 3D"
         look == Look.CLEANED -> "Cleaned 3D"
         profile == null -> "Body (average size: tap Your body)"
         else -> "Body"
     }
 
+    val slowFps = s != null && ClubTrack.fps(info.realTimesUs, from, to) < ClubTrack.MIN_FULL_FPS
+    val label = if (slowFps && clubOff != null) "$label3d. Club path estimated (low frame rate)" else label3d
     var full by remember { mutableStateOf(false) }
     val controls: @Composable () -> Unit = {
         Row(

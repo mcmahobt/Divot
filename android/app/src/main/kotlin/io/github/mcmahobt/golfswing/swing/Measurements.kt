@@ -155,7 +155,7 @@ object Measurements {
         poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents,
         torso: Double, dir: Double, dirConf: Confidence,
     ): List<Measurement> {
-        val from = (e.address - 60).coerceAtLeast(0)
+        val from = (0 until e.address).firstOrNull { t[e.address] - t[it] <= 250_000L } ?: e.address
         val to = (e.impact + 30).coerceAtMost(poses.size - 1)
         if (to <= from) return emptyList()
         val tr = ClubTrack.track(
@@ -167,8 +167,11 @@ object Measurements {
             Pt(HANDS.sumOf { f.x[it].toDouble() } / 4 * w, HANDS.sumOf { f.y[it].toDouble() } / 4 * h)
         }
         // Ball and hands at the settled address (frames just before the takeaway starts).
-        val pre = ((e.address - 40).coerceAtLeast(from) until e.address - 3).filter { club(it) != null && hands(it) != null }
-        if (pre.size < 5) return emptyList()
+        // 170 ms to 12 ms before the takeaway (by time, so it means the same at any frame rate).
+        val pre = (from until e.address).filter {
+            t[e.address] - t[it] in 12_000L..170_000L && club(it) != null && hands(it) != null
+        }
+        if (pre.size < 3) return emptyList()
         fun med(v: List<Double>) = v.sorted()[v.size / 2]
         val ball = Pt(med(pre.map { club(it)!!.x }), med(pre.map { club(it)!!.y }))
         val hA = Pt(med(pre.map { hands(it)!!.x }), med(pre.map { hands(it)!!.y }))
@@ -193,25 +196,28 @@ object Measurements {
             return null
         }
         val out = mutableListOf<Measurement>()
+        val fps = ClubTrack.fps(t, from, to)
+        val slow = fps < ClubTrack.MIN_FULL_FPS
+        val slowNote = if (slow) String.format(java.util.Locale.US, " Low frame rate (%.0f fps): the club moves far between frames, so this is an estimate.", fps) else ""
         val angle = Math.toDegrees(atan2(ball.y - hA.y, abs(hA.x - ball.x)))
         out += Measurement(
             "clubPlaneAngle", "Shaft angle at address", angle, "deg", lower(Confidence.HIGH, dirConf),
             "Angle of the shaft from the ground in the picture. This line is the plane line below.",
         )
-        val up = hipCross((e.address - 10).coerceAtLeast(from), e.top, rising = true)
+        val up = hipCross(from, e.top, rising = true)
         val dn = hipCross(e.top, e.impact, rising = false)
-        fun c(i: Int) = lower(if (estimated(i)) Confidence.LOW else Confidence.MEDIUM, dirConf)
+        fun c(i: Int) = lower(if (estimated(i) || slow) Confidence.LOW else Confidence.MEDIUM, dirConf)
         if (up != null) out += Measurement(
             "clubPlaneBack", "Clubhead vs plane line, going back", off(club(up)!!), "% torso", c(up),
-            "When the hands pass hip height on the backswing. Negative = under the line (inside), positive = above (outside).",
+            "When the hands pass hip height on the backswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
         )
         if (dn != null) out += Measurement(
             "clubPlaneDown", "Clubhead vs plane line, coming down", off(club(dn)!!), "% torso", c(dn),
-            "When the hands pass hip height on the downswing. Negative = under the line (inside), positive = above (outside).",
+            "When the hands pass hip height on the downswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
         )
         if (up != null && dn != null) out += Measurement(
             "overTheTop", "Over the top", off(club(dn)!!) - off(club(up)!!), "% torso", lower(c(up), c(dn)),
-            "Coming down minus going back, both at hip height. Positive = the club came down above (outside) the way it went back.",
+            "Coming down minus going back, both at hip height. Positive = the club came down above (outside) the way it went back." + slowNote,
         )
         // Club path: sideways speed across the plane line just before impact, against the
         // clubhead speed 20 to 40 ms before impact (when it moves across the picture).
@@ -219,7 +225,7 @@ object Measurements {
         val i0 = at(t[e.impact] - 8_500); val i1 = e.impact
         val j0 = at(t[e.impact] - 40_000); val j1 = at(t[e.impact] - 20_000)
         val pi0 = club(i0); val pi1 = club(i1); val pj0 = club(j0); val pj1 = club(j1)
-        if (pi0 != null && pi1 != null && pj0 != null && pj1 != null && i1 > i0 && j1 > j0) {
+        if (!slow && pi0 != null && pi1 != null && pj0 != null && pj1 != null && i1 > i0 && j1 > j0) {
             val side = ((pi1.x - pi0.x) * nx + (pi1.y - pi0.y) * ny) / ((t[i1] - t[i0]) / 1e6)
             val speed = dist(pj1, pj0) / ((t[j1] - t[j0]) / 1e6)
             if (speed > 0) out += Measurement(

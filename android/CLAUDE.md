@@ -340,4 +340,16 @@ is measured (target under 30 s, a guess).
   where it went back); club path +3 to +12 deg in 16 swings, blank in 4
   (clubhead not tracked through impact). Checked by eye on one 7-iron swing
   (inside takeaway, down near the line). Phone matches PC within 0.1.
+- Low frame rate (ClubTrack.MIN_FULL_FPS = 100, real fps from timestamps):
+  Video view draws the whole club path dashed and faint with "Low frame
+  rate (N fps): club path is an estimate"; 3D path faint with a note;
+  swing.json "clubPathEstimate": true; club plane numbers LOW with a note;
+  club path at impact not measured. Settled-address window now by time
+  (170 to 12 ms before takeaway, was 40 frames). Test: one 7-iron swing
+  re-encoded at 60 and 30 fps (every 4th/8th frame, so less blur than a
+  real 60 fps camera): swing found, shaft angle 61.1 / 62.8 vs 61.9 at 240,
+  over the top 43 / 47 vs 41. 240 fps numbers unchanged (within 1).
+  Side finding: the trimmed clip the app saves loses Samsung's capture-fps
+  tag, so reopening it alone reads as 30 fps (no swing found). Saved
+  swings cannot be reopened yet; swing.json keeps timeScale.
 

@@ -4,7 +4,7 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28. Step 4 (clubhead, irons) finished.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -67,7 +67,8 @@ swings list, delete original.
 - [x] Clubhead path drawn in video and 3D (replaces the hands path;
       3D depth is estimated from the swing pattern, not measured)
 - [x] You: 3D clubhead path looks right (2026-12-28)
-- [ ] Clips at 60 fps or below: hide full club path or mark it an estimate
+- [x] Clips at 60 fps or below: club path marked an estimate, club path
+      at impact not measured (tested with 60 and 30 fps copies of a swing)
 - [x] Club path, plane and over-the-top measured from the clubhead
       (plane and over-the-top checked by eye on one swing; club path is a
       low-confidence estimate, not checked against a launch monitor)

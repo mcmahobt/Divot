@@ -25,6 +25,19 @@ object ClubTrack {
     private const val IMPACT_WINDOW_US = 80_000L
     private const val GATE = 16.0
     const val MAX_GAP_US = 70_000L
+    /**
+     * Below this real frame rate the clubhead moves too far between frames
+     * (at 60 fps about 60 cm near impact), so the club path is shown and
+     * saved as an estimate and club path at impact is not measured.
+     */
+    const val MIN_FULL_FPS = 100.0
+
+    /** Real frames per second from real timestamps (median gap). */
+    fun fps(timesUs: LongArray, from: Int = 0, to: Int = timesUs.size - 1): Double {
+        if (to <= from) return 0.0
+        val gaps = (from + 1..to).map { timesUs[it] - timesUs[it - 1] }.filter { it > 0 }.sorted()
+        return if (gaps.isEmpty()) 0.0 else 1e6 / gaps[gaps.size / 2]
+    }
     private const val REF_H = 1920.0
 
     /**

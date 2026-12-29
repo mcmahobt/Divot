@@ -410,6 +410,17 @@ private fun ClubOverlay(vm: ScrubberViewModel, done: TrackingState.Done, imageW:
     }
     val pink = Color(0xFFFF3B6B)
     val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+    val fps = remember(s, info) { if (s == null || info == null) 0.0 else ClubTrack.fps(info.realTimesUs, s.start, s.end) }
+    val slow = s != null && fps < ClubTrack.MIN_FULL_FPS
+    if (slow) {
+        Box(modifier) {
+            Text(
+                String.format(Locale.US, "Low frame rate (%.0f fps): club path is an estimate", fps),
+                color = Color.White, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.align(Alignment.BottomCenter).background(Color(0x99000000)).padding(4.dp),
+            )
+        }
+    }
     Canvas(modifier) {
         val scale = minOf(size.width / imageW, size.height / imageH)
         val w = imageW * scale
@@ -425,7 +436,7 @@ private fun ClubOverlay(vm: ScrubberViewModel, done: TrackingState.Done, imageW:
         for (k in 1..(i - s.start)) {
             val a = track[k - 1] ?: continue
             val b = track[k] ?: continue
-            val est = a.estimated || b.estimated
+            val est = a.estimated || b.estimated || slow
             drawLine(
                 pink.copy(alpha = if (est) 0.5f else 0.9f), at(a.x, a.y), at(b.x, b.y), 3.dp.toPx(),
                 cap = StrokeCap.Round, pathEffect = if (est) dash else null,
@@ -433,7 +444,7 @@ private fun ClubOverlay(vm: ScrubberViewModel, done: TrackingState.Done, imageW:
         }
         val c = track.getOrNull(i - s.start)
         if (c != null) {
-            drawCircle(pink.copy(alpha = if (c.estimated) 0.5f else 1f), 9.dp.toPx(), at(c.x, c.y), style = Stroke(3.dp.toPx()))
+            drawCircle(pink.copy(alpha = if (c.estimated || slow) 0.5f else 1f), 9.dp.toPx(), at(c.x, c.y), style = Stroke(3.dp.toPx()))
         }
     }
 }
