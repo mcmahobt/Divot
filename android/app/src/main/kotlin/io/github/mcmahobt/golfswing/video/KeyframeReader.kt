@@ -89,18 +89,18 @@ class KeyframeReader(
             var bmp: Bitmap? = null
             var pixels = IntArray(0)
             while (true) {
-                if (!inputDone) {
-                    val inIdx = c.dequeueInputBuffer(10_000)
-                    if (inIdx >= 0) {
-                        val tf = android.os.SystemClock.elapsedRealtime()
-                        val size = if (feed(ex)) ex.readSampleData(c.getInputBuffer(inIdx)!!, 0) else -1
-                        feedMs += android.os.SystemClock.elapsedRealtime() - tf
-                        if (size < 0) {
-                            c.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            c.queueInputBuffer(inIdx, 0, size, ex.sampleTime, 0)
-                        }
+                // Queue every free input, so the decoder works ahead while the caller tracks a frame.
+                while (!inputDone) {
+                    val inIdx = c.dequeueInputBuffer(0)
+                    if (inIdx < 0) break
+                    val tf = android.os.SystemClock.elapsedRealtime()
+                    val size = if (feed(ex)) ex.readSampleData(c.getInputBuffer(inIdx)!!, 0) else -1
+                    feedMs += android.os.SystemClock.elapsedRealtime() - tf
+                    if (size < 0) {
+                        c.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        c.queueInputBuffer(inIdx, 0, size, ex.sampleTime, 0)
                     }
                 }
                 val outIdx = c.dequeueOutputBuffer(info, 10_000)

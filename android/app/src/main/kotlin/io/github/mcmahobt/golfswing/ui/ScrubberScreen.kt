@@ -10,6 +10,8 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import io.github.mcmahobt.golfswing.ui.review.ReviewScreen
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.storage.GolferLevel
 import io.github.mcmahobt.golfswing.storage.ReferenceInfo
@@ -71,7 +73,21 @@ fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.open(uri)
     }
+    var tools by remember { mutableStateOf(false) }
+    val loaded = vm.state as? ScreenState.Loaded
+    LaunchedEffect(loaded?.info?.uri) { tools = false }
+    val done = vm.tracking as? TrackingState.Done
+    val canReview = loaded != null && done != null && vm.swings.getOrNull(vm.selectedSwing)?.events != null
     Scaffold { padding ->
+        if (canReview && !tools) {
+            ReviewScreen(
+                vm, loaded!!.info, done!!,
+                onImport = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
+                onCamera = onCamera, onTools = { tools = true },
+                modifier = Modifier.padding(padding),
+            )
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -85,6 +101,7 @@ fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
+                if (canReview) TextButton(onClick = { tools = false }) { Text("Review") }
                 TextButton(onClick = onCamera) { Text("Record") }
                 Button(onClick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -299,12 +316,12 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
 
 /** The swing's recorded numbers, with a pro range only where one is sourced ([ProRanges]). */
 @Composable
-private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Club, refs: ReferenceSet?, modifier: Modifier) {
+internal fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Club, refs: ReferenceSet?, modifier: Modifier, topPad: Int = 56) {
     Column(
         modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, end = 12.dp, top = 56.dp, bottom = 12.dp),
+            .padding(start = 12.dp, end = 12.dp, top = topPad.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when {
@@ -375,7 +392,7 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Clu
  * ranges. Saving needs the golfer and the user's confirmation of written permission.
  */
 @Composable
-private fun ReferenceDialog(club: Club, last: ReferenceInfo?, onDismiss: () -> Unit, onSave: (ReferenceInfo) -> Unit) {
+internal fun ReferenceDialog(club: Club, last: ReferenceInfo?, onDismiss: () -> Unit, onSave: (ReferenceInfo) -> Unit) {
     var golfer by remember { mutableStateOf(last?.golfer ?: "") }
     var level by remember { mutableStateOf(last?.level ?: GolferLevel.CLUB_PRO) }
     var handicap by remember { mutableStateOf(last?.handicap ?: "") }

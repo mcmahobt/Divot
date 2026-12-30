@@ -215,7 +215,7 @@ fun Swing3D(vm: ScrubberViewModel, done: TrackingState.Done, info: VideoInfo) {
 }
 
 @Composable
-private fun BodyDialog(start: BodyProfile?, onDone: (BodyProfile?) -> Unit) {
+internal fun BodyDialog(start: BodyProfile?, onDone: (BodyProfile?) -> Unit) {
     // Shown in US units; stored in metres and kilograms.
     val startIn = start?.let { Math.round(it.heightM / 0.0254f) }
     var ft by remember { mutableStateOf(startIn?.let { (it / 12).toString() } ?: "") }

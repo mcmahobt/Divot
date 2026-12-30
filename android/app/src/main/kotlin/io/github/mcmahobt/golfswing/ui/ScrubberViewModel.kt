@@ -19,7 +19,6 @@ import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.ScanRun
 import io.github.mcmahobt.golfswing.pose.TrackResult
-import io.github.mcmahobt.golfswing.pose.TrackRun
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.storage.ReferenceInfo
 import io.github.mcmahobt.golfswing.storage.SwingStore
@@ -293,8 +292,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val progress = { done: Int, total: Int -> tracking = TrackingState.Running(model, done, total) }
-                    if (ScanRun.wanted(info)) ScanRun.run(getApplication(), info, model, progress)
-                    else TrackRun.run(getApplication(), info, model, progress)
+                    ScanRun.run(getApplication(), info, model, progress)
                 }
             }
             result.onSuccess { r ->

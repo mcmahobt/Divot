@@ -171,8 +171,9 @@ object Measurements {
     /**
      * Tracked clubhead from 600 ms before the hands start back to just after impact, with the
      * moment it starts back (last frame it sat still for 100 ms, see [ClubDepth.stillBefore]) and
-     * the top (its slowest moment, where it changes direction, from 200 ms before to 120 ms after
-     * the hands' highest point). Checked by eye on two 7-iron swings.
+     * the top (the middle of its slow stretch where it changes direction, searched from 200 ms
+     * before to 120 ms after the hands' highest point). The old single-slowest-frame top was
+     * checked by eye on two 7-iron swings; this one moves it up to about 25 ms, not re-checked.
      */
     private fun clubRun(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents): ClubRun? {
         val from = (0 until e.address).firstOrNull { t[e.address] - t[it] <= 600_000L } ?: e.address
@@ -183,13 +184,22 @@ object Measurements {
         if (tr.all { it == null }) return null
         val still = ClubDepth.stillBefore(tr, times, e.address - from, w / h)
         val start = if (still >= 0) still + from else null
-        var top: Int? = null; var best = Double.MAX_VALUE
+        // Speed per frame in the search window; the club often pauses at the top, so the slowest
+        // single frame can jump 30 to 50 ms between near-equal lows. Take the middle of the slow
+        // stretch instead (frames within 30% of the slowest, next to it).
+        val speed = HashMap<Int, Double>()
         for (i in (from + 1) until to) {
             if (t[i] - t[e.top] !in -200_000L..120_000L) continue
             val a = tr[i - 1 - from]; val b = tr[i + 1 - from]; val c = tr[i - from]
             if (a == null || b == null || c == null || c.estimated) continue
-            val v = hypot((b.x - a.x) * w.toDouble(), (b.y - a.y) * h.toDouble()) / ((t[i + 1] - t[i - 1]) / 1e6)
-            if (v < best) { best = v; top = i }
+            speed[i] = hypot((b.x - a.x) * w.toDouble(), (b.y - a.y) * h.toDouble()) / ((t[i + 1] - t[i - 1]) / 1e6)
+        }
+        val slowest = speed.minByOrNull { it.value }
+        val top = slowest?.let { (k, v) ->
+            var lo = k; var hi = k
+            while (speed[lo - 1]?.let { it <= v * 1.3 } == true) lo--
+            while (speed[hi + 1]?.let { it <= v * 1.3 } == true) hi++
+            (lo + hi) / 2
         }
         return ClubRun(from, to, tr, start, top)
     }

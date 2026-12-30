@@ -1,11 +1,12 @@
-﻿# Build sequence (Android)
+# Build sequence (Android)
 
 Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
 Last updated: 2026-12-29. Step 5 in progress: tempo range sourced,
-reference-swing marking done. Next: you film strong players.
+reference-swing marking done, new review screen built. Next: you check the
+new screen, then film strong players.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -23,7 +24,9 @@ reference-swing marking done. Next: you film strong players.
 - [x] Save/Discard with club choice, "Discard all the rest", Discard deletes
 - [x] Rough 3D view that turns around the golfer
 - [x] Measurements recorded per swing (tempo, posture, etc.)
-- [x] Time per swing under 30 s: 28 s (7-iron clip, 5 swings in 141 s, GPU)
+- [x] Time per swing under 30 s: 28 s (7-iron clip, 5 swings in 141 s, GPU).
+      Faster since (2026-12-29): 7-iron clip 124 s (25 s per swing); short
+      one-swing clip 18 s (was 52 s)
 - [ ] List of saved swings to reopen later
 - [ ] Offer to delete the original video (needs a different file picker)
 
@@ -107,8 +110,15 @@ swings list, delete original.
 - [ ] App: remove one golfer's swings (if they withdraw consent). Needs
       the saved swings list (not built)
 - [ ] Pro ranges per club type (never invented; my number alone if none)
-- [ ] Review screen: measurement, pro range, confidence, why, one fix;
-      biggest one or two issues first
+- [~] New review screen (design agreed in the HTML mockups): film and 3D
+      side by side, clubhead trace by phase, plane line, Address/Top/Impact/
+      Finish jumps, timeline with tempo, playback at 1/8 to 1x real speed,
+      number cards with sourced ranges. Checked on the phone (short 7-iron
+      clip): screen reads right, jumps, frame steps, play stops at the end,
+      speeds 1/8x, 1/2x, 1x in Split, Video and 3D. Still to be checked by
+      you: the look (film upright, trace and plane line on the club)
+- [ ] Review screen findings: measurement, pro range, confidence, why, one
+      fix; biggest one or two issues first
 
 Filming plan for strong players (draft):
 - Who: club or teaching pros and low-handicap players (about 2 or

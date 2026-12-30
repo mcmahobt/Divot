@@ -15,6 +15,8 @@ data class ProRange(
     val source: String,
     /** How to read the range, if it is not a strict one. */
     val note: String = "",
+    /** Source in a few words, for small cards. */
+    val short: String = "",
 )
 
 /**
@@ -30,8 +32,8 @@ object ProRanges {
     private const val YALE_WHO = "12 playing professionals, 5-iron"
 
     private val IRONS = mapOf(
-        "tempoRatio" to ProRange(2.5, 3.5, YALE_WHO, YALE),
-        "backswingS" to ProRange(0.7, 0.8, YALE_WHO, YALE, "Their backswings cluster around this: a guide, not a strict range."),
+        "tempoRatio" to ProRange(2.5, 3.5, YALE_WHO, YALE, short = "Yale 2006"),
+        "backswingS" to ProRange(0.7, 0.8, YALE_WHO, YALE, "Their backswings cluster around this: a guide, not a strict range.", "Yale 2006"),
     )
 
     /** Range for [key], or null. [club] null = not chosen yet: the iron range is shown, labelled with its club. */

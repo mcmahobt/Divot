@@ -10,16 +10,21 @@ import io.github.mcmahobt.golfswing.video.VideoInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
 import java.util.Locale
 import kotlin.math.hypot
 
 /**
- * Two-pass tracking for long clips (for example a 2 minute Samsung Slow motion
- * file, about 28,000 frames). Pass 1 tracks keyframes only (about 7 a second
- * of real time on Samsung Slow motion) and looks for the hands going high.
- * Pass 2 tracks every frame, but only in a window around each of those moments.
- * Frames outside the windows get no pose. Thresholds and window sizes are first
- * guesses.
+ * Tracking in passes, so only the frames the review needs are tracked at full rate.
+ * Long clips (for example a 2 minute Samsung Slow motion file, about 28,000 frames):
+ * pass 1 tracks keyframes only (about 7 a second of real time) and looks for the
+ * hands going high. Pass 2 checks a window around each of those moments at 30 fps
+ * with the swing finder (short clips: the whole clip). Pass 3 tracks every frame
+ * from just before the clubhead starts back to just after the finish, with the
+ * clubhead model running alongside on another thread. Frames outside pass 3 get no
+ * pose. Thresholds and window sizes are first guesses.
  */
 object ScanRun {
     private const val TAG = "SwingTiming"
@@ -35,9 +40,15 @@ object ScanRun {
     private const val AFTER_US = 1_200_000L
     /** Frame rate for checking each candidate (the swing finder works at 30 fps). */
     private const val CHECK_FPS = 30.0
-    /** Frames tracked at full rate before address and after finish. */
-    private const val FULL_MARGIN_US = 500_000L
+    /**
+     * Frames tracked at full rate before the hands' address and after the finish. The clubhead
+     * starts back 180 to 320 ms before the hands, and the measurements need it still for 100 ms
+     * and the 160 ms before that; the club trace ends 0.3 s after the finish.
+     */
+    private const val FULL_BEFORE_US = 600_000L
+    private const val FULL_AFTER_US = 350_000L
 
+    /** Long clip: find candidates from keyframes first (pass 1). */
     fun wanted(info: VideoInfo): Boolean =
         info.frameCount >= SCAN_MIN_FRAMES &&
             (info.realTimesUs.lastOrNull() ?: 0L) - (info.realTimesUs.firstOrNull() ?: 0L) >= SCAN_MIN_REAL_US
@@ -52,7 +63,8 @@ object ScanRun {
         var decodeMs = 0L
         var poseMs = 0L
         run {
-            val syncs = info.syncTimesUs
+            val keyScan = wanted(info)
+            val syncs = if (keyScan) info.syncTimesUs else LongArray(0)
             val sampleIdx = syncs.map { indexAtFileTime(info, it) }.distinct()
             var total = sampleIdx.size
 
@@ -63,7 +75,7 @@ object ScanRun {
             var lastTs = -1L
             val job = currentCoroutineContext()[Job]
             val keyReader = KeyframeReader(context, info.uri, info.rotationDegrees, step = 4)
-            PoseTracker(context, model).use { tracker ->
+            if (keyScan) PoseTracker(context, model).use { tracker ->
                 var t0 = SystemClock.elapsedRealtime()
                 keyReader.read(
                     LongArray(sampleIdx.size) { info.frameTimesUs[sampleIdx[it]] },
@@ -99,6 +111,8 @@ object ScanRun {
                 last = t
             }
             val windows = ArrayList<IntRange>()
+            // Short clip: the whole clip is the one candidate.
+            if (!keyScan) windows.add(0 until info.frameCount)
             for (a in anchors) {
                 val from = indexAtRealTime(info, a - BEFORE_US)
                 val to = indexAtRealTime(info, a + AFTER_US)
@@ -126,12 +140,13 @@ object ScanRun {
             var done = sampleIdx.size
             val swings = ArrayList<IntRange>()
             val t2 = SystemClock.elapsedRealtime()
-            val checker = PoseTracker(context, model)
+            // One tracker for passes 2 and 3 (GPU start-up costs about 2 s each time).
+            val tracker = PoseTracker(context, model)
             for (w in windows) {
                 val idxs = (w.first..w.last step every).toList()
                 val want = idxs.map { info.frameTimesUs[it] }.toHashSet()
                 val sparse = arrayOfNulls<PoseFrame>(idxs.size)
-                track(context, model, reader, checker, info, w, { it in want }, job) { idx, p ->
+                track(reader, tracker, info, w, { it in want }, job, 0L) { idx, p ->
                     val k = (idx - w.first) / every
                     if (k in sparse.indices) sparse[k] = p
                     done++
@@ -140,12 +155,13 @@ object ScanRun {
                 val times = LongArray(idxs.size) { info.realTimesUs[idxs[it]] }
                 SwingFinder.find(sparse, times, fw, fh).forEach { s ->
                     val e = s.events ?: return@forEach
-                    val a = indexAtRealTime(info, times[e.address] - FULL_MARGIN_US)
-                    val b = indexAtRealTime(info, times[e.finish] + FULL_MARGIN_US)
+                    val a = indexAtRealTime(info, times[e.address] - FULL_BEFORE_US)
+                    val b = indexAtRealTime(info, times[e.finish] + FULL_AFTER_US)
                     swings.add(a..b)
                 }
             }
-            checker.close()
+            // Short clip with no swing found: track it all, so a swing marked by hand has a body.
+            if (!keyScan && swings.isEmpty()) swings.add(0 until info.frameCount)
             val checkMs = SystemClock.elapsedRealtime() - t2
             Log.i(TAG, String.format(Locale.US, "Scan pass 2: %d candidates checked at %d fps in %.1f s, %d swings", windows.size, Math.round(info.realFps / every), checkMs / 1000.0, swings.size))
 
@@ -159,18 +175,27 @@ object ScanRun {
             }
             val fineFrames = merged.sumOf { it.last - it.first + 1 }
             total = done + fineFrames
-            val fine = PoseTracker(context, model)
             val club = ClubDetector(context)
-            var clubMs = 0L
-            for (w in merged) {
-                track(context, model, reader, fine, info, w, { true }, job, club, { clubMs += it }) { idx, p ->
-                    poses[idx] = p
-                    done++
-                    if (done % 16 == 0) onProgress(done, total)
-                }.also { decodeMs += it.first; poseMs += it.second }
+            val clubBusy = AtomicLong()
+            val clubWait = AtomicLong()
+            val t3 = SystemClock.elapsedRealtime()
+            try {
+                // Timestamps must keep rising for the tracker, so pass 3 continues after pass 2's.
+                val offset = merged.firstOrNull()?.let { maxOf(0L, tracker.lastTs + 1000 - info.realTimesUs[it.first] / 1000) } ?: 0L
+                for (w in merged) {
+                    track(reader, tracker, info, w, { true }, job, offset, club, clubBusy, clubWait) { idx, p ->
+                        poses[idx] = p
+                        done++
+                        if (done % 16 == 0) onProgress(done, total)
+                    }.also { decodeMs += it.first; poseMs += it.second }
+                }
+            } finally {
+                tracker.close()
+                club.close()
             }
-            fine.close()
-            club.close()
+            val clubMs = clubBusy.get()
+            Log.i(TAG, String.format(Locale.US, "Pass 3: %.1f s; clubhead model busy %.1f s alongside, waited %.1f s for it at the end",
+                (SystemClock.elapsedRealtime() - t3) / 1000.0, clubMs / 1000.0, clubWait.get() / 1000.0))
             Log.i(TAG, String.format(Locale.US, "Clubhead: %d frames in %.1f s (%.1f ms/frame), visible in %d",
                 poses.count { it?.club != null }, clubMs / 1000.0, clubMs.toDouble() / maxOf(1, poses.count { it?.club != null }),
                 poses.count { (it?.club?.visible ?: 0f) > 0.5f }))
@@ -188,38 +213,54 @@ object ScanRun {
         }
     }
 
-    /** Tracks frames of [range] that [keep] accepts, in order. Returns decode and pose ms. */
+    /**
+     * Tracks frames of [range] that [keep] accepts, in order. Returns decode and pose ms.
+     * With [club], the clubhead model runs on its own thread while the next frames are
+     * decoded and tracked; all of it is finished when this returns.
+     */
     private fun track(
-        context: Context,
-        model: PoseModel,
         reader: KeyframeReader,
         tracker: PoseTracker,
         info: VideoInfo,
         range: IntRange,
         keep: (Long) -> Boolean,
         job: Job?,
+        tsOffsetMs: Long,
         club: ClubDetector? = null,
-        onClubMs: (Long) -> Unit = {},
+        clubBusy: AtomicLong? = null,
+        clubWait: AtomicLong? = null,
         onPose: (idx: Int, p: PoseFrame?) -> Unit,
     ): Pair<Long, Long> {
         var dMs = 0L
         var pMs = 0L
-        var t0 = SystemClock.elapsedRealtime()
-        reader.readRange(info.frameTimesUs[range.first], info.frameTimesUs[range.last], keep) { fileUs, bmp ->
-            if (job != null && !job.isActive) throw CancellationException()
-            dMs += SystemClock.elapsedRealtime() - t0
-            val idx = indexAtFileTime(info, fileUs)
-            val ts = info.realTimesUs[idx] / 1000
-            val t1 = SystemClock.elapsedRealtime()
-            val p = if (ts > tracker.lastTs) tracker.detect(bmp, ts) else null
-            pMs += SystemClock.elapsedRealtime() - t1
-            if (club != null && p != null) {
-                val t2 = SystemClock.elapsedRealtime()
-                p.club = club.detect(bmp, p)
-                onClubMs(SystemClock.elapsedRealtime() - t2)
+        val exec = if (club != null) Executors.newSingleThreadExecutor() else null
+        val pending = ArrayList<Future<*>>()
+        try {
+            var t0 = SystemClock.elapsedRealtime()
+            reader.readRange(info.frameTimesUs[range.first], info.frameTimesUs[range.last], keep) { fileUs, bmp ->
+                if (job != null && !job.isActive) throw CancellationException()
+                dMs += SystemClock.elapsedRealtime() - t0
+                val idx = indexAtFileTime(info, fileUs)
+                val ts = info.realTimesUs[idx] / 1000 + tsOffsetMs
+                val t1 = SystemClock.elapsedRealtime()
+                val p = if (ts > tracker.lastTs) tracker.detect(bmp, ts) else null
+                pMs += SystemClock.elapsedRealtime() - t1
+                if (club != null && exec != null && p != null) {
+                    val prep = club.prepare(bmp, p)
+                    if (prep != null) pending += exec.submit {
+                        val t2 = SystemClock.elapsedRealtime()
+                        p.club = club.run(prep)
+                        clubBusy?.addAndGet(SystemClock.elapsedRealtime() - t2)
+                    }
+                }
+                onPose(idx, p)
+                t0 = SystemClock.elapsedRealtime()
             }
-            onPose(idx, p)
-            t0 = SystemClock.elapsedRealtime()
+            val tw = SystemClock.elapsedRealtime()
+            pending.forEach { it.get() }
+            clubWait?.addAndGet(SystemClock.elapsedRealtime() - tw)
+        } finally {
+            exec?.shutdownNow()
         }
         return dMs to pMs
     }

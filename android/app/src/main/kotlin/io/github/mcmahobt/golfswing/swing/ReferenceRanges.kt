@@ -74,6 +74,7 @@ object ReferenceRanges {
                     percentile(perGolfer, 0.1), percentile(perGolfer, 0.9),
                     "${perGolfer.size} golfers you filmed ($levels), $n swings",
                     "Your reference swings, measured by this app. Middle 80% of golfers, each golfer's median.",
+                    short = "${perGolfer.size} filmed golfers",
                 )
             }
             ranges[club] = m

@@ -36,7 +36,10 @@ class ClubDetector(context: Context) : Closeable {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val matrix = Matrix()
     private val pixels = IntArray(S * S)
-    private val input = FloatBuffer.allocate(3 * S * S)
+    /** Input buffers: one is being filled while others wait for or are in the model. */
+    private val pool = java.util.concurrent.ArrayBlockingQueue<FloatBuffer>(POOL).apply {
+        repeat(POOL) { add(FloatBuffer.allocate(3 * S * S)) }
+    }
 
     init {
         val bytes = context.assets.open(ASSET).use { it.readBytes() }
@@ -44,8 +47,17 @@ class ClubDetector(context: Context) : Closeable {
         session = env.createSession(bytes, opts)
     }
 
+    /** A crop ready for the model, with what is needed to map its answer back to the picture. */
+    class Prepared internal constructor(internal val buf: FloatBuffer, internal val sc: Float, internal val hx: Float, internal val hy: Float, internal val w: Float, internal val h: Float)
+
     /** Null when the pose lacks hands or shoulders/hips to size the crop. */
-    fun detect(bmp: Bitmap, pose: PoseFrame): ClubPoint? {
+    fun detect(bmp: Bitmap, pose: PoseFrame): ClubPoint? = prepare(bmp, pose)?.let { run(it) }
+
+    /**
+     * Cuts the crop out of [bmp] (which may be reused right after). Call from one thread.
+     * Waits if all input buffers are still queued for the model. Null as for [detect].
+     */
+    fun prepare(bmp: Bitmap, pose: PoseFrame): Prepared? {
         if (pose.x.size < 25) return null
         val w = bmp.width.toFloat()
         val h = bmp.height.toFloat()
@@ -63,6 +75,7 @@ class ClubDetector(context: Context) : Closeable {
         crop.eraseColor(Color.BLACK)
         canvas.drawBitmap(bmp, matrix, paint)
         crop.getPixels(pixels, 0, S, 0, 0, S, S)
+        val input = pool.take()
         input.clear()
         val plane = S * S
         for (i in 0 until plane) {
@@ -72,26 +85,35 @@ class ClubDetector(context: Context) : Closeable {
             input.put(2 * plane + i, (c and 0xFF) / 255f - 0.5f)
         }
         input.rewind()
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, S.toLong(), S.toLong())).use { t ->
-            session.run(mapOf("crop" to t)).use { out ->
-                @Suppress("UNCHECKED_CAST")
-                val heat = (out[0].value as Array<Array<FloatArray>>)[0]
-                val vis = sigmoid((out[1].value as FloatArray)[0])
-                var by = 0; var bx = 0; var best = Float.NEGATIVE_INFINITY
-                for (y in 0 until G) for (x in 0 until G) if (heat[y][x] > best) { best = heat[y][x]; by = y; bx = x }
-                // 3x3 weighted refinement around the peak (on 0..1 values).
-                var sw = 0f; var sx = 0f; var sy = 0f
-                for (y in maxOf(0, by - 1)..minOf(G - 1, by + 1)) for (x in maxOf(0, bx - 1)..minOf(G - 1, bx + 1)) {
-                    val v = sigmoid(heat[y][x]); sw += v; sx += v * x; sy += v * y
+        return Prepared(input, sc, hx, hy, w, h)
+    }
+
+    /** Runs the model on a prepared crop (any one thread at a time) and frees its buffer. */
+    fun run(p: Prepared): ClubPoint {
+        try {
+            OnnxTensor.createTensor(env, p.buf, longArrayOf(1, 3, S.toLong(), S.toLong())).use { t ->
+                session.run(mapOf("crop" to t)).use { out ->
+                    @Suppress("UNCHECKED_CAST")
+                    val heat = (out[0].value as Array<Array<FloatArray>>)[0]
+                    val vis = sigmoid((out[1].value as FloatArray)[0])
+                    var by = 0; var bx = 0; var best = Float.NEGATIVE_INFINITY
+                    for (y in 0 until G) for (x in 0 until G) if (heat[y][x] > best) { best = heat[y][x]; by = y; bx = x }
+                    // 3x3 weighted refinement around the peak (on 0..1 values).
+                    var sw = 0f; var sx = 0f; var sy = 0f
+                    for (y in maxOf(0, by - 1)..minOf(G - 1, by + 1)) for (x in maxOf(0, bx - 1)..minOf(G - 1, bx + 1)) {
+                        val v = sigmoid(heat[y][x]); sw += v; sx += v * x; sy += v * y
+                    }
+                    val gx = if (sw > 0f) sx / sw else bx.toFloat()
+                    val gy = if (sw > 0f) sy / sw else by.toFloat()
+                    val cx = gx * R + (R - 1) / 2f
+                    val cy = gy * R + (R - 1) / 2f
+                    val ix = (cx - S / 2f) / p.sc + p.hx
+                    val iy = (cy - S / 2f) / p.sc + p.hy
+                    return ClubPoint(ix / p.w, iy / p.h, vis, sigmoid(best))
                 }
-                val gx = if (sw > 0f) sx / sw else bx.toFloat()
-                val gy = if (sw > 0f) sy / sw else by.toFloat()
-                val cx = gx * R + (R - 1) / 2f
-                val cy = gy * R + (R - 1) / 2f
-                val ix = (cx - S / 2f) / sc + hx
-                val iy = (cy - S / 2f) / sc + hy
-                return ClubPoint(ix / w, iy / h, vis, sigmoid(best))
             }
+        } finally {
+            pool.put(p.buf)
         }
     }
 
@@ -106,6 +128,7 @@ class ClubDetector(context: Context) : Closeable {
         private const val R = 4
         private const val G = S / R
         private const val CROP_TORSOS = 5.6f
+        private const val POOL = 3
         private fun sigmoid(v: Float) = 1f / (1f + exp(-v))
     }
 }

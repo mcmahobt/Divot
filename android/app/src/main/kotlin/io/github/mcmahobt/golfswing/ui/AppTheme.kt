@@ -1,24 +1,27 @@
 package io.github.mcmahobt.golfswing.ui
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import io.github.mcmahobt.golfswing.ui.review.Pal
 
+/** One dark look for the whole app, from the swing review design. */
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
-        Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
+    val colors = darkColorScheme(
+        primary = Pal.accent, onPrimary = Pal.onAccent,
+        primaryContainer = Color(0xFF2C3A1D), onPrimaryContainer = Pal.text,
+        secondary = Pal.green, onSecondary = Color(0xFF07130C),
+        secondaryContainer = Color(0xFF243024), onSecondaryContainer = Pal.text,
+        tertiary = Pal.plane,
+        background = Pal.bg, onBackground = Pal.text,
+        surface = Pal.bg, onSurface = Pal.text,
+        surfaceVariant = Pal.panel, onSurfaceVariant = Pal.muted,
+        surfaceContainerLowest = Pal.bg, surfaceContainerLow = Pal.panel, surfaceContainer = Pal.panel,
+        surfaceContainerHigh = Pal.panel2, surfaceContainerHighest = Pal.panel2,
+        outline = Color(0x33FFFFFF), outlineVariant = Pal.line,
+        error = Pal.red,
+    )
     MaterialTheme(colorScheme = colors, content = content)
 }

@@ -107,6 +107,13 @@ is measured (target under 30 s, a guess).
   Android/data/<package>/files folder and start MainActivity with a VIEW
   intent and a file:// URI. If adb creates that folder, chmod 755 the folder
   and 644 the file, or the app cannot read it. Remove it afterwards.
+- Short test clip (2026-12-29): phone Movies/Divot/divot_test_7iron.mp4,
+  7-iron swing 2 cut to 2.85 s and re-timed to true 240 fps (ffmpeg
+  -itsscale 0.125, stream copy, no audio): 685 frames, gaps 4.1 to 4.2 ms,
+  34 MB. Under 1,500 frames, so the app tracks every frame without the
+  coarse scan. On the phone: open to "Track body" about 5 s, Track body to
+  review ready 54 s at first; 19 s after the speed-ups (2026-12-29, see
+  "Speed-ups"). Real swing video: never in the repo.
 - Video import uses the system photo picker for now. Its URIs cannot be
   passed to MediaStore.createDeleteRequest, so the "delete original" feature
   will need a different way to pick (untested).
@@ -496,6 +503,54 @@ is measured (target under 30 s, a guess).
   withdraw (needs the saved swings list).
   adb testing note: FilterChips are also checkable, so find the consent
   box by class android.widget.CheckBox; check the state after each tap.
+- Review screen (ui/review, 2026-12-29), from the HTML mockups (kept
+  outside the repo, they embed real video): dark theme (Pal.kt), header
+  with swing arrows and a Save pill (opens the keep dialog), stage with
+  Video / Split / 3D, video drawn by MediaPlayer into a TextureView
+  (SEEK_CLOSEST when paused; playback speed = real speed / timeScale),
+  overlay (VideoOverlay.kt) with clubhead trace green to orange to red,
+  plane line through the ball and hands at address, Top/Impact marks,
+  skeleton, shaft. Review3D.kt: shaded capsule body, floor, target line,
+  swing plane, trace, DTL/Angle/Face-on. In 3D only, a clock moves the
+  frame. ReviewData.kt builds everything per swing (short clip: 669
+  frames in 766 ms). Old screen kept behind the menu ("Whole clip and
+  tools") for marking, Mark swing here and the raw 3D. The blue plane
+  line is the shaft line at address, a reference, not an ideal.
+  Phone (short clip): jumps, frame steps, stop at the end and speeds
+  1/8x, 1/2x, 1x all work in Split, Video and 3D; player reports the
+  picture as 1080 x 1920 (upright). Look not yet checked by eye.
+  adb testing note: PowerShell 5.1 reads .ps1 files without a BOM as ANSI,
+  so text like "1×" in a script does not match; build it with [char].
+- Short clip load time, where it goes (Full model, GPU): total 51.6 s =
+  decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
+  use the old reader, not the fast MediaCodec one the coarse scan uses),
+  pose 14.4 s (21 ms/frame), GPU start 2.3 s, clubhead model and the rest
+  about 10 s. All 685 frames tracked; about 220 of them are more than
+  0.2 s before the clubhead starts back or 0.3 s after the finish.
+- Speed-ups (2026-12-29, pose/ScanRun.kt): every clip now goes through
+  ScanRun (TrackRun and its slow MediaMetadataRetriever reader removed).
+  Short clips skip pass 1 and check the whole clip at 30 fps in pass 2.
+  Pass 3 tracks every frame from 0.6 s before the hands' address to 0.35 s
+  after the finish (was 0.5 / 0.5; the clubhead starts back up to 0.32 s
+  before the hands). One PoseTracker for passes 2 and 3 (pass 3 timestamps
+  offset to keep rising). Clubhead model split into prepare (crop, on the
+  tracking thread) and run (own thread, 3 input buffers); waited 0 s for it
+  at the end. KeyframeReader queues every free input buffer so the decoder
+  works ahead. Short clip with no swing found: whole clip tracked, as before.
+  Review timeline now covers only the pass 3 frames; saved clip still keeps
+  about 1 s either side. Short clip: 51.6 s to 18.0 s (pass 2 5.9 s incl.
+  GPU start 2.2 s, pass 3 12.0 s for 526 frames). Long 7-iron clip: 145 s to
+  124 s, same 5 swings at the same times.
+- Tempo top made steadier (swing/Measurements.kt): the clubhead often
+  pauses at the top, and its single slowest frame jumped 30 to 50 ms
+  between near-equal lows, so the speed-up's small input change moved
+  tempo on 7-iron swings 3 and 4 from 2.63 / 2.55 to 3.22 / 3.25. Top is
+  now the middle of the slow stretch (frames within 30% of the slowest,
+  next to it). Old vs new tracking of the same swings then agree within
+  0.06 to 0.12 on tempo. 7-iron clip on the phone now: 2.89, 2.87, 3.00,
+  2.90, 2.73 : 1, backswing 0.69 to 0.74 s, same as the PC. Reference set
+  (8 swings): 2.60 to 3.26. Top moves up to about 25 ms from before; not
+  re-checked by eye. Tempo is good to about +-0.1 in the ratio.
 - PC check of the 3D (no phone needed): app/src/test Swing3DCheck runs the
   app's own Cleanup3D, ClubTrack and ClubDepth on pulled swing.json files
   (set GOLF3D_INPUT to their folder; skipped otherwise) and writes
