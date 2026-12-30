@@ -472,6 +472,30 @@ is measured (target under 30 s, a guess).
   2.98 : 1, backswing 0.69 to 0.73 s; Numbers showed the range and source.
   Fixed after: 0.698 s shown as "0.70" said "below" 0.70 (now compares the
   shown number); not yet seen on screen.
+- Reference swings (2026-12-29, swing/ReferenceRanges.kt, storage/SwingFile.kt):
+  Keep card has "Save as reference (a strong player I filmed)...": golfer
+  (name or initials), level (tour pro / club or teaching pro / amateur),
+  handicap (optional) and a consent tick; Save stays off until the tick and
+  a name are given. swing.json gets "reference" {golfer, level, handicap,
+  consent, consentConfirmedAt}, on the phone only. Ranges: every saved
+  reference swing with consent is measured again with today's Measurements
+  (so ranges follow changes in how the app measures), one value per golfer
+  (median of their swings), range = 10th to 90th percentile of golfers, only
+  with 5 or more golfers per club type; LOW-confidence values left out
+  except club path. Rebuilt at app start and after each reference save.
+  Numbers shows "Reference swings (club): N golfers, M swings" and the range
+  labelled with how many golfers, their levels and swings (never names),
+  next to any published range. PC test (ReferenceRangesTest, 8 of the
+  user's swings as 8 pretend golfers): per-swing numbers match the phone;
+  e.g. tempo 2.72 to 3.07, shaft angle 54.7 to 55.9 deg. Phone: Numbers
+  showed "Reference swings (Iron): 0 golfers, 0 swings"; Save stayed off
+  until the consent box was ticked; saved swing.json held the reference;
+  set rebuilt in 271 ms (1 golfer); test swing deleted after. Start-up
+  rebuild skips swings without "reference" before parsing (645 to 121 ms
+  with 1 saved swing). Missing: removing one golfer's swings if they
+  withdraw (needs the saved swings list).
+  adb testing note: FilterChips are also checkable, so find the consent
+  box by class android.widget.CheckBox; check the state after each tap.
 - PC check of the 3D (no phone needed): app/src/test Swing3DCheck runs the
   app's own Cleanup3D, ClubTrack and ClubDepth on pulled swing.json files
   (set GOLF3D_INPUT to their folder; skipped otherwise) and writes

@@ -4,7 +4,8 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-29. Step 5 in progress: tempo range sourced.
+Last updated: 2026-12-29. Step 5 in progress: tempo range sourced,
+reference-swing marking done. Next: you film strong players.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -98,8 +99,13 @@ swings list, delete original.
 - [ ] Posture ranges (spine tilt, knee bend, early extension): published
       studies use other body points, so these wait for filmed players
 - [ ] You: film strong players (plan below)
-- [ ] App: mark a saved swing as a reference swing (golfer, handicap,
-      consent) and build ranges from them
+- [x] App: mark a saved swing as a reference swing (golfer, level,
+      handicap, consent) and build ranges from them. Tested on the PC (8
+      of your swings treated as 8 golfers) and on the phone (form, Save
+      off until permission is ticked, stored data, set rebuilt; the test
+      swing was then deleted). Ranges show from 5 golfers per club type.
+- [ ] App: remove one golfer's swings (if they withdraw consent). Needs
+      the saved swings list (not built)
 - [ ] Pro ranges per club type (never invented; my number alone if none)
 - [ ] Review screen: measurement, pro range, confidence, why, one fix;
       biggest one or two issues first

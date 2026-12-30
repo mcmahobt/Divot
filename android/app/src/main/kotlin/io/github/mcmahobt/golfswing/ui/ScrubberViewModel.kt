@@ -21,7 +21,10 @@ import io.github.mcmahobt.golfswing.pose.ScanRun
 import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.pose.TrackRun
 import io.github.mcmahobt.golfswing.storage.Club
+import io.github.mcmahobt.golfswing.storage.ReferenceInfo
 import io.github.mcmahobt.golfswing.storage.SwingStore
+import io.github.mcmahobt.golfswing.swing.ReferenceRanges
+import io.github.mcmahobt.golfswing.swing.ReferenceSet
 import io.github.mcmahobt.golfswing.swing.Measurement
 import io.github.mcmahobt.golfswing.swing.Measurements
 import io.github.mcmahobt.golfswing.swing.Swing
@@ -49,7 +52,7 @@ enum class FrameView(val label: String) { VIDEO("Video"), THREE_D("3D"), NUMBERS
 sealed interface Decision {
     data object Preparing : Decision
     data object Undecided : Decision
-    data class Saved(val club: Club) : Decision
+    data class Saved(val club: Club, val reference: ReferenceInfo? = null) : Decision
     data object Discarded : Decision
     data class Failed(val message: String) : Decision
 }
@@ -165,12 +168,18 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var measurements by mutableStateOf<Map<Swing, List<Measurement>>>(emptyMap())
         private set
+    /** Ranges from the user's own reference swings (strong players filmed with consent). */
+    var referenceSet by mutableStateOf<ReferenceSet?>(null)
+        private set
+    /** Last reference golfer entered, to fill the form for their next swing. */
+    var lastReference by mutableStateOf<ReferenceInfo?>(null)
     private val pendingDirs = HashMap<Swing, File>()
     private var swingNumber = 0
 
     init {
         // A clip left without choosing counts as declined (brief item 6).
         SwingStore.clearPending(app)
+        refreshReferences()
     }
 
     /** Writes the trimmed clip and tracking data to temporary storage for each swing. */
@@ -211,16 +220,30 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveSelected() {
+    /** Re-measures all saved reference swings into ranges (in the background). */
+    fun refreshReferences() {
+        viewModelScope.launch {
+            val t0 = SystemClock.elapsedRealtime()
+            val set = withContext(Dispatchers.Default) {
+                runCatching { ReferenceRanges.build(SwingStore.savedRoot(getApplication())) }.getOrNull()
+            }
+            referenceSet = set
+            Log.i(TAG, "Reference swings: ${set?.swings} swings, ${set?.golfers} golfers, built in ${SystemClock.elapsedRealtime() - t0} ms")
+        }
+    }
+
+    fun saveSelected(reference: ReferenceInfo? = null) {
         val s = swings.getOrNull(selectedSwing) ?: return
         val dir = pendingDirs.remove(s) ?: return
         val chosen = club
+        if (reference != null) lastReference = reference
         viewModelScope.launch {
-            val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen) } }
+            val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen, reference) } }
             target.onSuccess { t ->
-                decisions = decisions + (s to Decision.Saved(chosen))
+                decisions = decisions + (s to Decision.Saved(chosen, reference))
                 savedCount = withContext(Dispatchers.IO) { SwingStore.savedCount(getApplication()) }
-                Log.i(TAG, "Swing saved: ${t.path} club=$chosen")
+                Log.i(TAG, "Swing saved: ${t.path} club=$chosen reference=${reference != null}")
+                if (reference != null) refreshReferences()
                 nextUndecided()
             }.onFailure { e ->
                 pendingDirs[s] = dir

@@ -11,6 +11,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.remember
 import io.github.mcmahobt.golfswing.storage.Club
+import io.github.mcmahobt.golfswing.storage.GolferLevel
+import io.github.mcmahobt.golfswing.storage.ReferenceInfo
+import io.github.mcmahobt.golfswing.swing.ReferenceRanges
+import io.github.mcmahobt.golfswing.swing.ReferenceSet
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import io.github.mcmahobt.golfswing.swing.Swing
 import io.github.mcmahobt.golfswing.swing.Measurement
 import io.github.mcmahobt.golfswing.swing.ProRanges
@@ -114,7 +126,10 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
         val done = vm.tracking as? TrackingState.Done
         if (done != null && vm.view == FrameView.NUMBERS) {
             val s = vm.swings.getOrNull(vm.selectedSwing)
-            MeasurementsPanel(s, s?.let { vm.measurements[it] }, (s?.let { vm.decisions[it] } as? Decision.Saved)?.club, Modifier.fillMaxSize())
+            MeasurementsPanel(
+                s, s?.let { vm.measurements[it] }, (s?.let { vm.decisions[it] } as? Decision.Saved)?.club ?: vm.club,
+                vm.referenceSet, Modifier.fillMaxSize(),
+            )
         } else if (done != null && vm.view == FrameView.THREE_D) {
             Swing3D(vm, done, info)
         } else if (f != null) {
@@ -284,7 +299,7 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
 
 /** The swing's recorded numbers, with a pro range only where one is sourced ([ProRanges]). */
 @Composable
-private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Club?, modifier: Modifier) {
+private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Club, refs: ReferenceSet?, modifier: Modifier) {
     Column(
         modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -299,8 +314,14 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Clu
             list.isEmpty() -> Text("Could not measure this swing (body not clear enough).")
             else -> {
                 Text(
-                    "Pro ranges are shown only where published pro data measures the same thing the same way. " +
-                        "The rest are your numbers alone until pro swings are run through this app.",
+                    "Pro ranges are shown only where published pro data measures the same thing the same way, " +
+                        "or from strong players you filmed as reference swings. The rest are your numbers alone.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                val g = refs?.golfers?.get(club) ?: 0
+                Text(
+                    "Reference swings (${club.label}): $g golfers, ${refs?.swings?.get(club) ?: 0} swings." +
+                        if (g < ReferenceRanges.MIN_GOLFERS) " Their ranges appear from ${ReferenceRanges.MIN_GOLFERS} golfers." else "",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 list.forEach { m ->
@@ -312,7 +333,7 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Clu
                                 style = MaterialTheme.typography.titleSmall,
                             )
                         }
-                        ProRanges.forKey(m.key, club)?.let { r ->
+                        listOfNotNull(ProRanges.forKey(m.key, club), refs?.range(club, m.key)).forEach { r ->
                             fun show(v: Double) = when (m.unit) {
                                 ": 1" -> String.format(Locale.US, "%.1f:1", v)
                                 "s" -> String.format(Locale.US, "%.2f s", v)
@@ -349,6 +370,59 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Clu
     }
 }
 
+/**
+ * Marks a swing as a reference swing: a strong player the user filmed, used to build pro
+ * ranges. Saving needs the golfer and the user's confirmation of written permission.
+ */
+@Composable
+private fun ReferenceDialog(club: Club, last: ReferenceInfo?, onDismiss: () -> Unit, onSave: (ReferenceInfo) -> Unit) {
+    var golfer by remember { mutableStateOf(last?.golfer ?: "") }
+    var level by remember { mutableStateOf(last?.level ?: GolferLevel.CLUB_PRO) }
+    var handicap by remember { mutableStateOf(last?.handicap ?: "") }
+    var consent by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Reference swing (${club.label})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "For building pro ranges from strong players you filmed. Kept on this phone only; " +
+                        "ranges never show names.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    value = golfer, onValueChange = { golfer = it }, singleLine = true,
+                    label = { Text("Golfer (name or initials)") },
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GolferLevel.entries.forEach { l ->
+                        FilterChip(selected = level == l, onClick = { level = l }, label = { Text(l.label) })
+                    }
+                }
+                OutlinedTextField(
+                    value = handicap, onValueChange = { handicap = it.take(6) }, singleLine = true,
+                    label = { Text("Handicap (optional, e.g. 2 or +1)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = consent, onCheckedChange = { consent = it })
+                    Text(
+                        "They gave written permission to use measurements from their swings in this app.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = consent && golfer.isNotBlank(),
+                onClick = { onSave(ReferenceInfo(golfer.trim(), level, handicap.trim(), consent)) },
+            ) { Text("Save as reference") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 /** Brief item 6: after a swing is rendered, ask to keep it. Declined swings are deleted. */
 @Composable
 private fun KeepPrompt(vm: ScrubberViewModel, swing: Swing) {
@@ -356,7 +430,9 @@ private fun KeepPrompt(vm: ScrubberViewModel, swing: Swing) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (val d = vm.decisions[swing]) {
                 Decision.Preparing, null -> Text("Preparing this swing...", style = MaterialTheme.typography.bodySmall)
-                is Decision.Saved -> Text("Saved as ${d.club.label}. Saved swings: ${vm.savedCount}")
+                is Decision.Saved -> Text(
+                    "Saved as ${d.club.label}" + (if (d.reference != null) ", reference swing" else "") + ". Saved swings: ${vm.savedCount}",
+                )
                 Decision.Discarded -> Text("Discarded. Its files are deleted.")
                 is Decision.Failed -> Text("Problem: ${d.message}", color = MaterialTheme.colorScheme.error)
                 Decision.Undecided -> {
@@ -376,6 +452,12 @@ private fun KeepPrompt(vm: ScrubberViewModel, swing: Swing) {
                         if (others > 1) {
                             TextButton(onClick = { vm.discardAllRest() }) { Text("Discard all the rest") }
                         }
+                    }
+                    var askRef by remember { mutableStateOf(false) }
+                    TextButton(onClick = { askRef = true }) { Text("Save as reference (a strong player I filmed)...") }
+                    if (askRef) ReferenceDialog(vm.club, vm.lastReference, onDismiss = { askRef = false }) { ref ->
+                        askRef = false
+                        vm.saveSelected(ref)
                     }
                 }
             }

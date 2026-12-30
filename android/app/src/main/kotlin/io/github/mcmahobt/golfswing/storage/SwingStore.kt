@@ -114,12 +114,16 @@ object SwingStore {
         return dir
     }
 
-    /** Moves a pending swing into saved storage with the chosen club. Returns the saved folder. */
-    fun save(context: Context, pendingDir: File, club: Club): File {
+    /**
+     * Moves a pending swing into saved storage with the chosen club, and [reference] if it is a
+     * strong player's swing for building pro ranges. Returns the saved folder.
+     */
+    fun save(context: Context, pendingDir: File, club: Club, reference: ReferenceInfo? = null): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val target = File(savedRoot(context), "${stamp}_${pendingDir.name}").apply { parentFile?.mkdirs() }
         val jsonFile = File(pendingDir, "swing.json")
         val json = JSONObject(jsonFile.readText()).put("club", club.name).put("savedAt", stamp)
+        reference?.let { json.put("reference", it.toJson(stamp)) }
         jsonFile.writeText(json.toString())
         if (!pendingDir.renameTo(target)) {
             pendingDir.copyRecursively(target, overwrite = true)
