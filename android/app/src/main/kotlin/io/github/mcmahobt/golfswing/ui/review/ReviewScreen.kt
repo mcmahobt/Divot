@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,13 +71,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.mcmahobt.golfswing.club.ClubTrack
-import io.github.mcmahobt.golfswing.pose.BodyProfileStore
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.swing.Confidence
 import io.github.mcmahobt.golfswing.swing.Measurement
 import io.github.mcmahobt.golfswing.swing.ProRange
 import io.github.mcmahobt.golfswing.swing.ProRanges
-import io.github.mcmahobt.golfswing.ui.BodyDialog
 import io.github.mcmahobt.golfswing.ui.Decision
 import io.github.mcmahobt.golfswing.ui.MeasurementsPanel
 import io.github.mcmahobt.golfswing.ui.ReferenceDialog
@@ -89,17 +86,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
-
-private enum class Stage(val label: String) { VIDEO("Video"), SPLIT("Split"), THREE_D("3D") }
 
 private val SPEEDS = listOf(0.125f to "⅛×", 0.25f to "¼×", 0.5f to "½×", 1f to "1×")
 
 /**
- * Swing review (design v2): the film, the 3D body and the clubhead trace up front, with a
- * timeline, playback and the key numbers below. Everything else sits behind the menu.
+ * Swing review: the film with the clubhead trace up front, with a timeline, playback and the key
+ * numbers below. Everything else sits behind the menu. (The 3D view and Split were taken out on
+ * 2026-12-30; the raw 3D is still under "Whole clip and tools".)
  */
 @Composable
 fun ReviewScreen(
@@ -109,23 +103,22 @@ fun ReviewScreen(
     onImport: () -> Unit,
     onCamera: () -> Unit,
     onTools: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val swing = vm.swings.getOrNull(vm.selectedSwing)
     val list = swing?.let { vm.measurements[it] }
-    var profile by remember { mutableStateOf(BodyProfileStore.load(context)) }
-    val data by produceState<ReviewData?>(null, done, swing, list, profile) {
+    val data by produceState<ReviewData?>(null, done, swing, list) {
         value = null
         value = if (swing == null) null else withContext(Dispatchers.Default) {
-            runCatching { ReviewData.build(info, done.result.poses, swing, list, profile) }
+            runCatching { ReviewData.build(info, done.result.poses, swing, list) }
                 .onFailure { android.util.Log.e("SwingTiming", "Review data failed", it) }.getOrNull()
         }
     }
     val player = remember(info.uri) { SwingPlayer(context, info.uri) }
     DisposableEffect(player) { onDispose { player.release() } }
 
-    var stage by remember { mutableStateOf(Stage.SPLIT) }
     var idx by remember(swing) { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(0.25f) }
@@ -133,20 +126,16 @@ fun ReviewScreen(
     var live by remember { mutableStateOf(false) }
     var showPlane by remember { mutableStateOf(true) }
     var showBody by remember { mutableStateOf(true) }
-    var turned by remember { mutableStateOf(false) }
-    val cam = remember(swing) { View3D(0f) }
     var menu by remember { mutableStateOf(false) }
     var keep by remember { mutableStateOf(false) }
     var numbers by remember { mutableStateOf(false) }
-    var askBody by remember { mutableStateOf(false) }
 
     val d = data
-    // New swing: start paused at address, in the angled 3D view.
+    // New swing: start paused at address.
     LaunchedEffect(d?.from, d?.iStart) {
         if (d != null) {
             playing = false
             idx = d.iStart
-            cam.yaw = 0.6f * kotlin.math.sign(d.faceOnYaw); cam.zoom = 1f
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { playing = false }
@@ -154,11 +143,12 @@ fun ReviewScreen(
     LaunchedEffect(d, idx, playing) {
         if (d != null && !playing) player.seekMs((d.fileUs[idx.coerceIn(0, d.n - 1)] + 500) / 1000)
     }
-    // Playing: the video's clock moves the frame; in 3D only, a clock at the chosen speed does.
-    LaunchedEffect(d, playing, stage, speed) {
+    // Playing: the video's clock moves the frame; if the film will not play, a clock at the
+    // chosen speed moves the overlay instead.
+    LaunchedEffect(d, playing, speed) {
         if (d == null || !playing) { player.pause(); return@LaunchedEffect }
         if (idx >= d.n - 1) idx = 0
-        if (stage != Stage.THREE_D && player.ready) {
+        if (player.ready) {
             player.seekMs((d.fileUs[idx] + 500) / 1000)
             player.play((speed / info.timeScale).toFloat())
             while (isActive) {
@@ -188,8 +178,9 @@ fun ReviewScreen(
 
     Column(modifier.fillMaxSize().background(Pal.bg)) {
         // Header.
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(GlyphKind.BACK, "Back to the swings found", size = 40) { playing = false; onBack() }
+            Column(Modifier.weight(1f).padding(start = 2.dp)) {
                 Text(
                     "${club.label} · Swing ${vm.selectedSwing + 1} of ${vm.swings.size}",
                     color = Pal.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -212,7 +203,6 @@ fun ReviewScreen(
                 RoundIcon(GlyphKind.MORE, "More") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("All numbers") }, onClick = { menu = false; numbers = true })
-                    DropdownMenuItem(text = { Text("Your body (height, weight)") }, onClick = { menu = false; askBody = true })
                     DropdownMenuItem(text = { Text("Whole clip and tools") }, onClick = {
                         menu = false; playing = false
                         if (d != null) vm.seekTo(d.from + idx)
@@ -224,7 +214,7 @@ fun ReviewScreen(
             }
         }
 
-        // Stage: film, 3D, or both.
+        // Stage: the film.
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
             if (d == null) {
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -232,39 +222,7 @@ fun ReviewScreen(
                     Text("Preparing the swing...", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 }
             } else {
-                val video: @Composable (Boolean, Modifier) -> Unit = { cover, m ->
-                    VideoPane(player, d, idx, cover, showTrace, live, showPlane, showBody, onTap = { playing = !playing }, modifier = m)
-                }
-                val threeD: @Composable (Modifier) -> Unit = { m ->
-                    Box(m) {
-                        Review3D(
-                            d, idx, cam, showTrace, live, showPlane, onTurn = { turned = true },
-                            onReset = { cam.yaw = 0.6f * kotlin.math.sign(d.faceOnYaw); cam.zoom = 1f },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (!turned) Glass(Modifier.align(Alignment.TopCenter).padding(top = 52.dp)) {
-                            Text("Drag to turn", color = Pal.soft, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                        }
-                        Column(Modifier.align(Alignment.BottomEnd).padding(8.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (abs(sin(cam.yaw)) > 0.8f && d.clubOff != null) Glass {
-                                Text("Club depth estimated", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
-                            }
-                            ViewChips(cam, d)
-                        }
-                        if (d.body == null) Text("3D not available for this swing", color = Pal.muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
-                    }
-                }
-                when (stage) {
-                    Stage.VIDEO -> video(false, Modifier.fillMaxSize())
-                    Stage.SPLIT -> Row(Modifier.fillMaxSize()) {
-                        video(true, Modifier.weight(1f).fillMaxHeight())
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color(0x22FFFFFF)))
-                        threeD(Modifier.weight(1f).fillMaxHeight())
-                    }
-                    Stage.THREE_D -> threeD(Modifier.fillMaxSize())
-                }
-                // Mode switch, top left.
-                Segmented(Stage.entries.map { it.label }, stage.ordinal, Modifier.align(Alignment.TopStart).padding(8.dp)) { stage = Stage.entries[it] }
+                VideoPane(player, d, idx, showTrace, live, showPlane, showBody, onTap = { playing = !playing }, modifier = Modifier.fillMaxSize())
                 // Tools, top right.
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToolButton(GlyphKind.TRACE, showTrace, "Club trace") { showTrace = !showTrace }
@@ -274,7 +232,7 @@ fun ReviewScreen(
                 }
                 // Phase, bottom left.
                 PhasePill(d, idx, Modifier.align(Alignment.BottomStart).padding(8.dp))
-                if (d.slow) Glass(Modifier.align(Alignment.TopCenter).padding(top = 52.dp)) {
+                if (d.slow) Glass(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                     Text("Low frame rate: club path is an estimate", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                 }
             }
@@ -340,25 +298,19 @@ fun ReviewScreen(
             }
         }
     }
-    if (askBody) {
-        BodyDialog(profile, onDone = { p ->
-            askBody = false
-            if (p != null) { BodyProfileStore.save(context, p); profile = p }
-        })
-    }
 }
 
-/** The video, fitted ([cover] false) or filling its pane and cropped ([cover] true), with the overlay. */
+/** The video fitted in its pane, with the overlay. */
 @Composable
 private fun VideoPane(
-    player: SwingPlayer, d: ReviewData, idx: Int, cover: Boolean,
+    player: SwingPlayer, d: ReviewData, idx: Int,
     showTrace: Boolean, live: Boolean, showPlane: Boolean, showBody: Boolean,
     onTap: () -> Unit, modifier: Modifier,
 ) {
     BoxWithConstraints(modifier.clipToBounds().pointerInput(Unit) { detectTapGestures { onTap() } }, contentAlignment = Alignment.Center) {
         val a = d.aspect
         val wide = maxWidth / maxHeight > a
-        val (vw, vh) = if (cover == wide) maxWidth to maxWidth / a else maxHeight * a to maxHeight
+        val (vw, vh) = if (!wide) maxWidth to maxWidth / a else maxHeight * a to maxHeight
         Box(Modifier.requiredSize(vw, vh)) {
             PlayerSurface(player, Modifier.fillMaxSize())
             VideoOverlay(d, idx, showTrace, live, showPlane, showBody, Modifier.fillMaxSize())
@@ -369,20 +321,6 @@ private fun VideoPane(
 @Composable
 private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(50)).background(Pal.glass).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50))) { content() }
-}
-
-@Composable
-private fun Segmented(labels: List<String>, selected: Int, modifier: Modifier, onPick: (Int) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(50)).background(Pal.glass).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50)).padding(3.dp)) {
-        labels.forEachIndexed { i, l ->
-            val on = i == selected
-            Text(
-                l, color = if (on) Pal.onAccent else Pal.soft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.accent else Color.Transparent)
-                    .clickable { onPick(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-    }
 }
 
 @Composable
@@ -417,23 +355,6 @@ private fun SavePill(decision: Decision?, onClick: () -> Unit) {
         label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).clickable { onClick() }.padding(horizontal = 14.dp, vertical = 7.dp),
     )
-}
-
-@Composable
-private fun ViewChips(cam: View3D, d: ReviewData) {
-    val angle = 0.6f * kotlin.math.sign(d.faceOnYaw)
-    val views = listOf("DTL" to 0f, "Angle" to angle, "Face-on" to d.faceOnYaw)
-    Row(Modifier.clip(RoundedCornerShape(50)).background(Pal.glass).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50)).padding(3.dp)) {
-        views.forEach { (l, y) ->
-            val diff = ((cam.yaw - y) % (2 * PI.toFloat()) + 3 * PI.toFloat()) % (2 * PI.toFloat()) - PI.toFloat()
-            val on = abs(diff) < 0.05f
-            Text(
-                l, color = if (on) Pal.onAccent else Pal.soft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Pal.accent else Color.Transparent)
-                    .clickable { cam.yaw = y; cam.zoom = 1f }.padding(horizontal = 9.dp, vertical = 5.dp),
-            )
-        }
-    }
 }
 
 private fun phaseName(d: ReviewData, k: Int): String {

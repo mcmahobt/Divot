@@ -16,6 +16,30 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.Locale
 import kotlin.math.hypot
 
+/** Where a tracking run is, for the progress screen. */
+data class ScanProgress(
+    /** 1 = scanning keyframes (long clips only), 2 = checking each candidate, 3 = tracking every frame. */
+    val stage: Int,
+    /** True for long clips, which get pass 1. */
+    val keyScan: Boolean,
+    val stageDone: Int,
+    val stageTotal: Int,
+    /** Real times (us) of moments that looked like a swing in pass 1. */
+    val candidatesUs: List<Long> = emptyList(),
+    /** Real times (us) of the address of each real swing found in pass 2. */
+    val swingsUs: List<Long> = emptyList(),
+    /** Pass 3: the stretch being tracked (0-based) and how many there are. */
+    val range: Int = 0,
+    val ranges: Int = 0,
+    /** How long each finished stage took, ms (first entry = first stage run). */
+    val stageMs: List<Long> = emptyList(),
+    /** Share of the whole run done, 0..1, from typical cost per frame (an estimate). */
+    val fraction: Float = 0f,
+    /** Frames done and planned in all passes so far (for the tools screen). */
+    val done: Int = 0,
+    val total: Int = 0,
+)
+
 /**
  * Tracking in passes, so only the frames the review needs are tracked at full rate.
  * Long clips (for example a 2 minute Samsung Slow motion file, about 28,000 frames):
@@ -48,6 +72,43 @@ object ScanRun {
     private const val FULL_BEFORE_US = 600_000L
     private const val FULL_AFTER_US = 350_000L
 
+    // Typical cost on the S22 Ultra (GPU, Full model, 7-iron clip, 2026-12-29): pass 1 about
+    // 30 ms per keyframe, pass 2 about 42 ms per frame, pass 3 about 24 ms per frame, plus about
+    // 2.2 s to start each tracker. Used only for progress and the time estimate.
+    private const val KEY_MS = 30.0
+    private const val CHECK_MS = 42.0
+    private const val FULL_MS = 24.0
+    private const val GPU_MS = 2200.0
+    /** Guesses before the counts are known: a candidate every 10 s of real time, half of them real swings. */
+    private const val CANDIDATE_EVERY_US = 10_000_000.0
+    private const val REAL_SHARE = 0.5
+    /** Real time tracked at full rate per swing (0.6 s before address, swing, 0.35 s after finish). */
+    private const val FULL_PER_SWING_US = 1_900_000.0
+
+    private fun realUs(info: VideoInfo) = ((info.realTimesUs.lastOrNull() ?: 0L) - (info.realTimesUs.firstOrNull() ?: 0L)).toDouble()
+
+    private fun checkFramesPer(info: VideoInfo) = (BEFORE_US + AFTER_US) / 1e6 * CHECK_FPS
+
+    /** Pass 3 frames expected for [swings] swings (capped at the whole clip). */
+    private fun fullFrames(info: VideoInfo, swings: Double) =
+        minOf(info.frameCount.toDouble(), swings * FULL_PER_SWING_US / 1e6 * info.realFps)
+
+    /**
+     * Rough time to track [info] on this phone, ms: from the typical costs above and a guess at
+     * how many swings the clip holds. Shown before tracking starts, labelled as an estimate.
+     */
+    fun estimateMs(info: VideoInfo): Long {
+        val every = maxOf(1, Math.round(info.realFps / CHECK_FPS).toInt())
+        val ms = if (wanted(info)) {
+            val cand = maxOf(1.0, realUs(info) / CANDIDATE_EVERY_US)
+            GPU_MS + info.syncTimesUs.size * KEY_MS + GPU_MS + cand * checkFramesPer(info) * CHECK_MS +
+                fullFrames(info, cand * REAL_SHARE) * FULL_MS
+        } else {
+            GPU_MS + info.frameCount.toDouble() / every * CHECK_MS + fullFrames(info, 1.0) * FULL_MS
+        }
+        return ms.toLong()
+    }
+
     /** Long clip: find candidates from keyframes first (pass 1). */
     fun wanted(info: VideoInfo): Boolean =
         info.frameCount >= SCAN_MIN_FRAMES &&
@@ -57,9 +118,15 @@ object ScanRun {
         context: Context,
         info: VideoInfo,
         model: PoseModel,
-        onProgress: (done: Int, total: Int) -> Unit,
+        onProgress: (ScanProgress) -> Unit,
     ): TrackResult {
         val start = SystemClock.elapsedRealtime()
+        // Progress as a share of the expected cost; it never goes backwards.
+        var shown = 0f
+        fun share(doneMs: Double, totalMs: Double): Float {
+            shown = maxOf(shown, (doneMs / totalMs.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 0.99f))
+            return shown
+        }
         var decodeMs = 0L
         var poseMs = 0L
         run {
@@ -75,6 +142,10 @@ object ScanRun {
             var lastTs = -1L
             val job = currentCoroutineContext()[Job]
             val keyReader = KeyframeReader(context, info.uri, info.rotationDegrees, step = 4)
+            val every = maxOf(1, Math.round(info.realFps / CHECK_FPS).toInt())
+            val guessCand = maxOf(1.0, realUs(info) / CANDIDATE_EVERY_US)
+            val guessRest = GPU_MS + guessCand * checkFramesPer(info) * CHECK_MS + fullFrames(info, guessCand * REAL_SHARE) * FULL_MS
+            if (keyScan) onProgress(ScanProgress(1, true, 0, total, fraction = 0f, total = total))
             if (keyScan) PoseTracker(context, model).use { tracker ->
                 var t0 = SystemClock.elapsedRealtime()
                 keyReader.read(
@@ -96,7 +167,15 @@ object ScanRun {
                         if (hh != null && hh >= HIGH) high.add(info.realTimesUs[idx])
                     }
                     k++
-                    if (k % 8 == 0) onProgress(k, total)
+                    if (k % 8 == 0) {
+                        val doneMs = GPU_MS + k * KEY_MS
+                        onProgress(
+                            ScanProgress(
+                                1, true, k, total, candidatesUs = group(high),
+                                fraction = share(doneMs, GPU_MS + total * KEY_MS + guessRest), done = k, total = total,
+                            ),
+                        )
+                    }
                     t0 = SystemClock.elapsedRealtime()
                 }
             }
@@ -104,12 +183,7 @@ object ScanRun {
             val scanMs = SystemClock.elapsedRealtime() - start
 
             // Group "hands high" samples into swings, then one window per swing.
-            val anchors = ArrayList<Long>()
-            var last = Long.MIN_VALUE
-            for (t in high) {
-                if (last == Long.MIN_VALUE || t - last > SAME_SWING_US) anchors.add(t)
-                last = t
-            }
+            val anchors = group(high)
             val windows = ArrayList<IntRange>()
             // Short clip: the whole clip is the one candidate.
             if (!keyScan) windows.add(0 until info.frameCount)
@@ -133,12 +207,24 @@ object ScanRun {
             // Pass 2: each candidate at about 30 fps real; keep only real swings.
             val (fw, fh) = if (info.rotationDegrees % 180 != 0) info.height.toFloat() to info.width.toFloat()
             else info.width.toFloat() to info.height.toFloat()
-            val every = maxOf(1, Math.round(info.realFps / CHECK_FPS).toInt())
             val reader = KeyframeReader(context, info.uri, info.rotationDegrees, step = 3)
             val checkFrames = windows.sumOf { (it.last - it.first) / every + 1 }
             total = sampleIdx.size + checkFrames
             var done = sampleIdx.size
             val swings = ArrayList<IntRange>()
+            val swingsUs = ArrayList<Long>()
+            val stageMs = ArrayList<Long>()
+            if (keyScan) stageMs.add(scanMs)
+            val cands = if (keyScan) anchors.toList() else emptyList()
+            val p1Ms = if (keyScan) GPU_MS + sampleIdx.size * KEY_MS else 0.0
+            val p2Ms = GPU_MS + checkFrames * CHECK_MS
+            val p3Guess = fullFrames(info, if (keyScan) anchors.size * REAL_SHARE else 1.0) * FULL_MS
+            var checked = 0
+            fun p2(): ScanProgress = ScanProgress(
+                2, keyScan, checked, checkFrames, cands, swingsUs.toList(), stageMs = stageMs.toList(),
+                fraction = share(p1Ms + GPU_MS + checked * CHECK_MS, p1Ms + p2Ms + p3Guess), done = done, total = total,
+            )
+            onProgress(p2())
             val t2 = SystemClock.elapsedRealtime()
             // One tracker for passes 2 and 3 (GPU start-up costs about 2 s each time).
             val tracker = PoseTracker(context, model)
@@ -150,7 +236,8 @@ object ScanRun {
                     val k = (idx - w.first) / every
                     if (k in sparse.indices) sparse[k] = p
                     done++
-                    if (done % 8 == 0) onProgress(done, total)
+                    checked++
+                    if (checked % 8 == 0) onProgress(p2())
                 }.also { decodeMs += it.first; poseMs += it.second }
                 val times = LongArray(idxs.size) { info.realTimesUs[idxs[it]] }
                 SwingFinder.find(sparse, times, fw, fh).forEach { s ->
@@ -158,11 +245,14 @@ object ScanRun {
                     val a = indexAtRealTime(info, times[e.address] - FULL_BEFORE_US)
                     val b = indexAtRealTime(info, times[e.finish] + FULL_AFTER_US)
                     swings.add(a..b)
+                    swingsUs.add(times[e.address])
                 }
+                onProgress(p2())
             }
             // Short clip with no swing found: track it all, so a swing marked by hand has a body.
             if (!keyScan && swings.isEmpty()) swings.add(0 until info.frameCount)
             val checkMs = SystemClock.elapsedRealtime() - t2
+            stageMs.add(checkMs)
             Log.i(TAG, String.format(Locale.US, "Scan pass 2: %d candidates checked at %d fps in %.1f s, %d swings", windows.size, Math.round(info.realFps / every), checkMs / 1000.0, swings.size))
 
             // Pass 3: every frame, address to finish plus a margin, real swings only.
@@ -175,6 +265,13 @@ object ScanRun {
             }
             val fineFrames = merged.sumOf { it.last - it.first + 1 }
             total = done + fineFrames
+            var fine = 0
+            var range = 0
+            fun p3(): ScanProgress = ScanProgress(
+                3, keyScan, fine, fineFrames, cands, swingsUs.toList(), range, merged.size, stageMs.toList(),
+                fraction = share(p1Ms + p2Ms + fine * FULL_MS, p1Ms + p2Ms + fineFrames * FULL_MS), done = done, total = total,
+            )
+            onProgress(p3())
             val club = ClubDetector(context)
             val clubBusy = AtomicLong()
             val clubWait = AtomicLong()
@@ -182,11 +279,13 @@ object ScanRun {
             try {
                 // Timestamps must keep rising for the tracker, so pass 3 continues after pass 2's.
                 val offset = merged.firstOrNull()?.let { maxOf(0L, tracker.lastTs + 1000 - info.realTimesUs[it.first] / 1000) } ?: 0L
-                for (w in merged) {
+                for ((i, w) in merged.withIndex()) {
+                    range = i
                     track(reader, tracker, info, w, { true }, job, offset, club, clubBusy, clubWait) { idx, p ->
                         poses[idx] = p
                         done++
-                        if (done % 16 == 0) onProgress(done, total)
+                        fine++
+                        if (fine % 16 == 0) onProgress(p3())
                     }.also { decodeMs += it.first; poseMs += it.second }
                 }
             } finally {
@@ -263,6 +362,17 @@ object ScanRun {
             exec?.shutdownNow()
         }
         return dMs to pMs
+    }
+
+    /** "Hands high" sample times grouped into swings: the first sample of each group. */
+    private fun group(high: List<Long>): List<Long> {
+        val anchors = ArrayList<Long>()
+        var last = Long.MIN_VALUE
+        for (t in high) {
+            if (last == Long.MIN_VALUE || t - last > SAME_SWING_US) anchors.add(t)
+            last = t
+        }
+        return anchors
     }
 
     /** Hand height in torso lengths above the hips, from image coordinates. */

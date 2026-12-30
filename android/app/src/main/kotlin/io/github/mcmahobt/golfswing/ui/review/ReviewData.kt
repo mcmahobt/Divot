@@ -18,15 +18,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.github.mcmahobt.golfswing.club.ClubDepth
 import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.club.TrackedClub
-import io.github.mcmahobt.golfswing.pose.BodyProfile
-import io.github.mcmahobt.golfswing.pose.Cleanup3D
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.swing.Measurement
 import io.github.mcmahobt.golfswing.swing.Swing
 import io.github.mcmahobt.golfswing.video.VideoInfo
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.sign
 
 /**
  * Everything the review screen draws for one swing, worked out once per swing.
@@ -54,13 +50,6 @@ internal class ReviewData(
     val iEnd: Int,
     /** Frame rate too low for a full club path: draw it as an estimate. */
     val slow: Boolean,
-    /** Cleaned 3D body (metres, y down), or null. */
-    val body: List<PoseFrame?>?,
-    /** Clubhead offset from the hands in the body's units (x, y, z, estimated). */
-    val clubOff: Array<FloatArray?>?,
-    /** Ball (x, y, z) in the body's units. */
-    val ball: FloatArray?,
-    val profile: BodyProfile?,
     /** Shaft angle at address from the measurements, if measured. */
     val planeDeg: Double?,
 ) {
@@ -84,30 +73,6 @@ internal class ReviewData(
 
     fun indexAtReal(us: Long): Int = nearest(realUs, us)
 
-    // ---- 3D framing, fixed per swing ----
-    private fun j3(p: PoseFrame, j: Int) = floatArrayOf(p.worldX[j], p.worldY[j], p.worldZ[j])
-    private val body0: PoseFrame? = body?.let { b ->
-        val a = iStart.coerceIn(0, b.size - 1)
-        (0 until b.size).sortedBy { abs(it - a) }.firstNotNullOfOrNull { b[it] }
-    }
-    val floorY: Float = body0?.let { p -> (27..32).maxOf { p.worldY[it] } } ?: 0.9f
-    val centerX: Float = body0?.let { p -> val ankles = (p.worldX[27] + p.worldX[28]) / 2; if (ball != null) ankles * 0.7f + ball[0] * 0.3f else ankles } ?: 0f
-    val centerZ: Float = body0?.let { p -> (p.worldZ[27] + p.worldZ[28]) / 2 } ?: 0f
-    /** Yaw that looks at the golfer's chest (face-on): toes point the way they face. */
-    val faceOnYaw: Float = body0?.let { p ->
-        val fx = (p.worldX[31] - p.worldX[29]) + (p.worldX[32] - p.worldX[30])
-        (if (fx == 0f) 1f else sign(fx)) * (Math.PI / 2).toFloat()
-    } ?: (Math.PI / 2).toFloat()
-    /** Swing plane at address: through the ball, along the shaft (unit vector toward the hands). */
-    val planeDir: FloatArray? = run {
-        val off = clubOff ?: return@run null
-        var i = iStart
-        while (i < n && off.getOrNull(i) == null) i++
-        val c = off.getOrNull(i) ?: return@run null
-        val len = kotlin.math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).coerceAtLeast(1e-4f)
-        floatArrayOf(-c[0] / len, -c[1] / len, -c[2] / len)
-    }
-
     companion object {
         private fun nearest(a: LongArray, us: Long): Int {
             var k = a.binarySearch(us)
@@ -118,8 +83,8 @@ internal class ReviewData(
             return if (us - a[k - 1] <= a[k] - us) k - 1 else k
         }
 
-        /** Builds the review for swing [s]; runs the 3D cleanup (about 0.1 to 0.2 s), so call it off the main thread. */
-        fun build(info: VideoInfo, poses: Array<PoseFrame?>, s: Swing, list: List<Measurement>?, profile: BodyProfile?): ReviewData? {
+        /** Builds the review for swing [s]; runs the clubhead tracker, so call it off the main thread. */
+        fun build(info: VideoInfo, poses: Array<PoseFrame?>, s: Swing, list: List<Measurement>?): ReviewData? {
             val e = s.events ?: return null
             // The saved clip keeps about 1 s either side; the review shows the part tracked at full
             // rate (from just before the clubhead starts back to just after the finish).
@@ -148,18 +113,13 @@ internal class ReviewData(
             while (iEnd > iStart && track[iEnd] == null) iEnd--
             val slow = ClubTrack.fps(info.realTimesUs, from, to) < ClubTrack.MIN_FULL_FPS
 
-            val r = Cleanup3D.clean(raw, real, iAddress, profile, w, h)
-            val body = r.asPoses(raw)
-            val off = ClubDepth.offsets(raw, track, real, e, from, w, h)
-            if (slow) off.forEach { it?.set(3, 1f) }
-            val fv = if (off.any { it != null }) ClubDepth.forView(off, track, real, iAddress, iImpact, body, r.scale, aspect, r.pitch) else null
             Log.i(
                 "SwingTiming",
                 String.format(Locale.US, "Review data: %d frames in %.0f ms (start %d, top %d, impact %d)", raw.size, (System.nanoTime() - t0) / 1e6, iStart, iTop, iImpact),
             )
             return ReviewData(
                 from, to, real, file, raw, track, aspect, iStart, iTop, iImpact, iFinish, iEnd, slow,
-                body, fv?.off, fv?.ball, profile, list?.firstOrNull { it.key == "clubPlaneAngle" }?.value,
+                list?.firstOrNull { it.key == "clubPlaneAngle" }?.value,
             )
         }
     }

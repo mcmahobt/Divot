@@ -4,9 +4,11 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-29. Step 5 in progress: tempo range sourced,
-reference-swing marking done, new review screen built. Next: you check the
-new screen, then film strong players.
+Last updated: 2026-12-30. Step 5 in progress: tempo range sourced,
+reference-swing marking done, new review screen built (film only since
+2026-12-30), new import screens built from the approved mockup (checked on
+the phone). Next: you film strong players; meanwhile, review findings
+(why it matters, one fix) and opening saved swings.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -27,7 +29,9 @@ new screen, then film strong players.
 - [x] Time per swing under 30 s: 28 s (7-iron clip, 5 swings in 141 s, GPU).
       Faster since (2026-12-29): 7-iron clip 124 s (25 s per swing); short
       one-swing clip 18 s (was 52 s)
-- [ ] List of saved swings to reopen later
+- [~] List of saved swings to reopen later: the home screen lists them
+      (by day and club, with tempo) since 2026-12-30; opening one is not
+      built yet
 - [ ] Offer to delete the original video (needs a different file picker)
 
 Step 1 sign-off test (from the brief): import a real 240 fps clip, swings
@@ -115,8 +119,15 @@ swings list, delete original.
       Finish jumps, timeline with tempo, playback at 1/8 to 1x real speed,
       number cards with sourced ranges. Checked on the phone (short 7-iron
       clip): screen reads right, jumps, frame steps, play stops at the end,
-      speeds 1/8x, 1/2x, 1x in Split, Video and 3D. Still to be checked by
-      you: the look (film upright, trace and plane line on the club)
+      speeds 1/8x, 1/2x, 1x in Split, Video and 3D. 2026-12-30: Split and 3D
+      taken out at your request (film only; raw 3D still under "Whole clip
+      and tools"); installed, not yet checked on screen
+- [~] Import screens from the approved mockup (2026-12-30): home, clip
+      check, finding swings with steps and time left, swings found list.
+      Built and checked on the phone (short and long 7-iron clips): Home,
+      clip check, progress, Cancel, swings found, review and back. Same 5
+      swings as before on the long clip. Not re-timed on a cool phone
+      (warm: short 26 s, long 146 s; was 18 s and 124 s)
 - [ ] Review screen findings: measurement, pro range, confidence, why, one
       fix; biggest one or two issues first
 

@@ -24,6 +24,19 @@ enum class Club(val label: String) {
     DRIVER("Driver"), WOOD("Wood/Hybrid"), IRON("Iron"), WEDGE("Wedge"), PUTTER("Putter")
 }
 
+/** A saved swing in brief, for the home screen's list (from summary.json next to swing.json). */
+data class SavedSummary(
+    val dir: File,
+    val savedAtMs: Long,
+    /** When the source clip was filmed, if known. */
+    val filmedAtMs: Long?,
+    val club: Club,
+    val tempo: Double?,
+    val backswingS: Double?,
+    val downswingS: Double?,
+    val reference: Boolean,
+)
+
 /**
  * Swing files. A rendered swing first goes to a pending folder in the app's
  * cache. Save moves it to the app's private files folder; Discard deletes it.
@@ -118,18 +131,78 @@ object SwingStore {
      * Moves a pending swing into saved storage with the chosen club, and [reference] if it is a
      * strong player's swing for building pro ranges. Returns the saved folder.
      */
-    fun save(context: Context, pendingDir: File, club: Club, reference: ReferenceInfo? = null): File {
+    fun save(context: Context, pendingDir: File, club: Club, reference: ReferenceInfo? = null, filmedAtMs: Long? = null): File {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val target = File(savedRoot(context), "${stamp}_${pendingDir.name}").apply { parentFile?.mkdirs() }
         val jsonFile = File(pendingDir, "swing.json")
         val json = JSONObject(jsonFile.readText()).put("club", club.name).put("savedAt", stamp)
+        filmedAtMs?.let { json.put("filmedAtMs", it) }
         reference?.let { json.put("reference", it.toJson(stamp)) }
         jsonFile.writeText(json.toString())
+        File(pendingDir, SUMMARY).writeText(summaryJson(json).toString())
         if (!pendingDir.renameTo(target)) {
             pendingDir.copyRecursively(target, overwrite = true)
             pendingDir.deleteRecursively()
         }
         return target
+    }
+
+    private const val SUMMARY = "summary.json"
+    /** Bump when Measurements changes, so the home list is measured again (like the reference ranges). */
+    private const val SUMMARY_VERSION = 1
+
+    /** The home list's facts for one saved swing, measured again with today's Measurements. */
+    private fun summaryJson(swing: JSONObject): JSONObject {
+        val out = JSONObject()
+            .put("v", SUMMARY_VERSION)
+            .put("club", swing.optString("club", Club.IRON.name))
+            .put("savedAt", swing.optString("savedAt"))
+            .put("reference", swing.has("reference"))
+        if (swing.has("filmedAtMs")) out.put("filmedAtMs", swing.getLong("filmedAtMs"))
+        val keys = listOf("tempoRatio", "backswingS", "downswingS")
+        val now = runCatching {
+            val d = SwingFile.parse(swing)
+            d.events?.let { e -> Measurements.measure(d.poses, d.timesUs, d.width.toFloat(), d.height.toFloat(), e) }
+        }.getOrNull()
+        if (now != null) {
+            now.filter { it.key in keys && it.confidence != io.github.mcmahobt.golfswing.swing.Confidence.LOW }.forEach { out.put(it.key, it.value) }
+        } else {
+            val ms = swing.optJSONArray("measurements")
+            for (i in 0 until (ms?.length() ?: 0)) {
+                val m = ms!!.getJSONObject(i)
+                val key = m.optString("key")
+                if (key in keys && m.optString("confidence") != "LOW") out.put(key, m.optDouble("value"))
+            }
+        }
+        return out
+    }
+
+    /**
+     * Saved swings, newest first, from each folder's summary.json. A swing saved before summaries
+     * existed gets one made from its swing.json (slow once: that file holds every frame).
+     */
+    fun summaries(context: Context): List<SavedSummary> {
+        val stampFmt = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
+        return (savedRoot(context).listFiles() ?: emptyArray()).mapNotNull { dir ->
+            val swingFile = File(dir, "swing.json")
+            if (!swingFile.exists()) return@mapNotNull null
+            val sumFile = File(dir, SUMMARY)
+            val j = runCatching {
+                sumFile.takeIf { it.exists() }?.let { JSONObject(it.readText()) }?.takeIf { it.optInt("v") == SUMMARY_VERSION }
+                    ?: summaryJson(JSONObject(swingFile.readText())).also { sumFile.writeText(it.toString()) }
+            }.getOrNull() ?: return@mapNotNull null
+            val stamp = j.optString("savedAt").ifEmpty { dir.name.take(15) }
+            SavedSummary(
+                dir = dir,
+                savedAtMs = runCatching { stampFmt.parse(stamp)?.time }.getOrNull() ?: dir.lastModified(),
+                filmedAtMs = if (j.has("filmedAtMs")) j.getLong("filmedAtMs") else null,
+                club = runCatching { Club.valueOf(j.optString("club")) }.getOrDefault(Club.IRON),
+                tempo = j.optDouble("tempoRatio").takeIf { !it.isNaN() },
+                backswingS = j.optDouble("backswingS").takeIf { !it.isNaN() },
+                downswingS = j.optDouble("downswingS").takeIf { !it.isNaN() },
+                reference = j.optBoolean("reference"),
+            )
+        }.sortedByDescending { it.filmedAtMs ?: it.savedAtMs }
     }
 
     /** Deletes a pending swing. Returns true only if nothing is left on disk. */

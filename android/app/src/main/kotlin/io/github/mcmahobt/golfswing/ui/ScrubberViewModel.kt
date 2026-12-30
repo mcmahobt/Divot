@@ -17,7 +17,9 @@ import io.github.mcmahobt.golfswing.club.ClubLabel
 import io.github.mcmahobt.golfswing.club.ClubLabels
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.pose.PoseModel
+import io.github.mcmahobt.golfswing.pose.ScanProgress
 import io.github.mcmahobt.golfswing.pose.ScanRun
+import io.github.mcmahobt.golfswing.storage.SavedSummary
 import io.github.mcmahobt.golfswing.pose.TrackResult
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.storage.ReferenceInfo
@@ -41,12 +43,33 @@ import kotlinx.coroutines.withContext
 
 sealed interface TrackingState {
     data object Idle : TrackingState
-    data class Running(val model: PoseModel, val done: Int, val total: Int) : TrackingState
+    data class Running(
+        val model: PoseModel,
+        val done: Int,
+        val total: Int,
+        val scan: ScanProgress? = null,
+        /** SystemClock.elapsedRealtime() when tracking started. */
+        val startedMs: Long = 0L,
+    ) : TrackingState
     data class Done(val result: TrackResult) : TrackingState
     data class Failed(val message: String) : TrackingState
 }
 
 enum class FrameView(val label: String) { VIDEO("Video"), THREE_D("3D"), NUMBERS("Numbers") }
+
+/** Which screen of the main flow is showing. */
+enum class Page {
+    /** Import and Record, saved swings. */
+    HOME,
+    /** The opened clip: its check, then finding swings. */
+    CLIP,
+    /** The swings found in the clip. */
+    FOUND,
+    /** One swing's review. */
+    REVIEW,
+    /** The older frame-by-frame screen: marking, Mark swing here, raw 3D. */
+    TOOLS,
+}
 
 sealed interface Decision {
     data object Preparing : Decision
@@ -79,8 +102,14 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var showSkeleton by mutableStateOf(true)
     var view by mutableStateOf(FrameView.VIDEO)
+    var page by mutableStateOf(Page.HOME)
+    /** Saved swings in brief, newest first, for the home screen. */
+    var saved by mutableStateOf<List<SavedSummary>>(emptyList())
+        private set
 
     private var trackJob: Job? = null
+    /** Counts tracking runs, so progress from a cancelled one is ignored. */
+    @Volatile private var trackRun = 0
     private var source: FrameSource? = null
     private var loadJob: Job? = null
     private var frameJob: Job? = null
@@ -92,6 +121,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     fun open(uri: Uri) {
         loadJob?.cancel()
         frameJob?.cancel()
+        trackRun++
         trackJob?.cancel()
         tracking = TrackingState.Idle
         swings = emptyList()
@@ -107,6 +137,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         SwingStore.clearPending(getApplication())
         state = ScreenState.Loading
         frame = null
+        page = Page.CLIP
         loadJob = viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { VideoProbe.probe(getApplication(), uri) }
@@ -179,10 +210,17 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         // A clip left without choosing counts as declined (brief item 6).
         SwingStore.clearPending(app)
         refreshReferences()
+        refreshSaved()
+    }
+
+    fun refreshSaved() {
+        viewModelScope.launch {
+            saved = withContext(Dispatchers.IO) { runCatching { SwingStore.summaries(getApplication()) }.getOrDefault(emptyList()) }
+        }
     }
 
     /** Writes the trimmed clip and tracking data to temporary storage for each swing. */
-    private fun prepare(info: VideoInfo, list: List<Swing>, trackingMsEach: Long) {
+    private fun prepare(info: VideoInfo, list: List<Swing>, trackingMsEach: Long, then: (() -> Unit)? = null) {
         val poses = (tracking as? TrackingState.Done)?.result ?: return
         list.forEach { s -> decisions = decisions + (s to Decision.Preparing) }
         val (w, h) = frameSize(info)
@@ -216,6 +254,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                     decisions = decisions + (s to Decision.Failed(e.message ?: e.javaClass.simpleName))
                 }
             }
+            then?.invoke()
         }
     }
 
@@ -235,12 +274,14 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         val s = swings.getOrNull(selectedSwing) ?: return
         val dir = pendingDirs.remove(s) ?: return
         val chosen = club
+        val filmed = (state as? ScreenState.Loaded)?.info?.takenAtMs
         if (reference != null) lastReference = reference
         viewModelScope.launch {
-            val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen, reference) } }
+            val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen, reference, filmed) } }
             target.onSuccess { t ->
                 decisions = decisions + (s to Decision.Saved(chosen, reference))
                 savedCount = withContext(Dispatchers.IO) { SwingStore.savedCount(getApplication()) }
+                refreshSaved()
                 Log.i(TAG, "Swing saved: ${t.path} club=$chosen reference=${reference != null}")
                 if (reference != null) refreshReferences()
                 nextUndecided()
@@ -287,12 +328,16 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         val info = (state as? ScreenState.Loaded)?.info ?: return
         val model = poseModel
         trackJob?.cancel()
-        tracking = TrackingState.Running(model, 0, info.frameCount)
+        val run = ++trackRun
+        val started = SystemClock.elapsedRealtime()
+        tracking = TrackingState.Running(model, 0, info.frameCount, startedMs = started)
         trackJob = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
                 runCatching {
-                    val progress = { done: Int, total: Int -> tracking = TrackingState.Running(model, done, total) }
-                    ScanRun.run(getApplication(), info, model, progress)
+                    ScanRun.run(getApplication(), info, model) { p ->
+                        // A late update from a cancelled run must not bring its progress back.
+                        if (trackRun == run) tracking = TrackingState.Running(model, p.done, p.total, p, started)
+                    }
                 }
             }
             result.onSuccess { r ->
@@ -322,13 +367,24 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
                 swings = found
                 selectedSwing = if (found.isNotEmpty()) 0 else -1
                 // Time per swing: tracking is shared, so split it across the swings found.
-                prepare(info, found, if (found.isEmpty()) 0L else r.totalMs / found.size)
+                prepare(info, found, if (found.isEmpty()) 0L else r.totalMs / found.size) {
+                    Log.i(TAG, "Find swings: ready to review ${SystemClock.elapsedRealtime() - started} ms after the start")
+                    if (page == Page.CLIP) page = Page.FOUND
+                }
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) return@onFailure
                 Log.e(TAG, "Tracking failed", e)
                 tracking = TrackingState.Failed(e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    /** Stops finding swings; the clip stays open at its check screen. */
+    fun cancelTracking() {
+        trackRun++
+        trackJob?.cancel()
+        trackJob = null
+        tracking = TrackingState.Idle
     }
 
     /** Finds swings in the whole clip, or in each tracked window of a scanned long clip. */

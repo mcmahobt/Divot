@@ -12,6 +12,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import io.github.mcmahobt.golfswing.ui.review.ReviewScreen
+import io.github.mcmahobt.golfswing.ui.review.Pal
+import io.github.mcmahobt.golfswing.ui.home.ClipScreen
+import io.github.mcmahobt.golfswing.ui.home.FoundScreen
+import io.github.mcmahobt.golfswing.ui.home.HomeScreen
+import androidx.activity.compose.BackHandler
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.storage.GolferLevel
 import io.github.mcmahobt.golfswing.storage.ReferenceInfo
@@ -73,20 +78,45 @@ fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.open(uri)
     }
-    var tools by remember { mutableStateOf(false) }
+    val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
     val loaded = vm.state as? ScreenState.Loaded
-    LaunchedEffect(loaded?.info?.uri) { tools = false }
     val done = vm.tracking as? TrackingState.Done
     val canReview = loaded != null && done != null && vm.swings.getOrNull(vm.selectedSwing)?.events != null
-    Scaffold { padding ->
-        if (canReview && !tools) {
-            ReviewScreen(
-                vm, loaded!!.info, done!!,
-                onImport = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                onCamera = onCamera, onTools = { tools = true },
-                modifier = Modifier.padding(padding),
-            )
-            return@Scaffold
+    // Where Back goes from the tools: the screen they were opened from.
+    var toolsFrom by remember { mutableStateOf(Page.FOUND) }
+    val openTools = { toolsFrom = if (vm.page == Page.TOOLS) toolsFrom else vm.page; vm.page = Page.TOOLS }
+    val backFromTools = {
+        vm.page = when {
+            toolsFrom == Page.REVIEW && canReview -> Page.REVIEW
+            toolsFrom == Page.HOME -> Page.HOME
+            done != null -> Page.FOUND
+            else -> Page.CLIP
+        }
+    }
+    BackHandler(enabled = vm.page != Page.HOME) {
+        when (vm.page) {
+            Page.REVIEW -> vm.page = Page.FOUND
+            Page.TOOLS -> backFromTools()
+            else -> vm.page = Page.HOME
+        }
+    }
+    Scaffold(containerColor = Pal.bg) { padding ->
+        val m = Modifier.padding(padding)
+        when (vm.page) {
+            Page.HOME -> { HomeScreen(vm, onImport = pick, onRecord = onCamera, onTools = openTools, modifier = m); return@Scaffold }
+            Page.CLIP -> { ClipScreen(vm, onImport = pick, modifier = m); return@Scaffold }
+            Page.FOUND -> {
+                FoundScreen(vm, onReview = { i -> vm.selectSwing(i); vm.page = Page.REVIEW }, onTools = openTools, modifier = m)
+                return@Scaffold
+            }
+            Page.REVIEW -> {
+                if (canReview) ReviewScreen(
+                    vm, loaded!!.info, done!!, onImport = pick, onCamera = onCamera, onTools = openTools,
+                    onBack = { vm.page = Page.FOUND }, modifier = m,
+                ) else LaunchedEffect(Unit) { vm.page = if (done != null) Page.FOUND else Page.HOME }
+                return@Scaffold
+            }
+            Page.TOOLS -> if (loaded == null) { LaunchedEffect(Unit) { vm.page = Page.HOME }; return@Scaffold }
         }
         Column(
             modifier = Modifier
@@ -96,16 +126,12 @@ fun ScrubberScreen(vm: ScrubberViewModel, onCamera: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { backFromTools() }) { Text("Back") }
                 Text(
-                    "Golf Swing Analyzer",
+                    "Frame-by-frame tools",
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                 )
-                if (canReview) TextButton(onClick = { tools = false }) { Text("Review") }
-                TextButton(onClick = onCamera) { Text("Record") }
-                Button(onClick = {
-                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                }) { Text("Import video") }
             }
             when (val s = vm.state) {
                 ScreenState.Empty -> Text("Pick a swing video to start.")

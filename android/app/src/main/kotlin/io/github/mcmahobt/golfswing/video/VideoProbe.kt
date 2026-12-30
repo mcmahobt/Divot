@@ -41,6 +41,7 @@ object VideoProbe {
             var rotation = format.numberOrNull(MediaFormat.KEY_ROTATION)?.toInt() ?: 0
             var captureFps: Float? = null
             var durationUs = format.numberOrNull(MediaFormat.KEY_DURATION)?.toLong() ?: 0L
+            var dateTag: String? = null
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
@@ -48,6 +49,7 @@ object VideoProbe {
                     ?.toIntOrNull()?.let { rotation = it }
                 captureFps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
                     ?.toFloatOrNull()
+                dateTag = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
                 if (durationUs <= 0) {
                     durationUs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                         ?.toLongOrNull() ?: 0L) * 1000
@@ -56,9 +58,10 @@ object VideoProbe {
                 retriever.release()
             }
 
+            val name = displayName(context, uri)
             return VideoInfo(
                 uri = uri,
-                name = displayName(context, uri),
+                name = name,
                 mime = format.getString(MediaFormat.KEY_MIME) ?: "video/unknown",
                 width = format.numberOrNull(MediaFormat.KEY_WIDTH)?.toInt() ?: 0,
                 height = format.numberOrNull(MediaFormat.KEY_HEIGHT)?.toInt() ?: 0,
@@ -69,6 +72,8 @@ object VideoProbe {
                 frameTimesUs = times.toLongArray(),
                 syncTimesUs = syncs.toLongArray(),
                 probeMillis = SystemClock.elapsedRealtime() - start,
+                sizeBytes = sizeOf(context, uri),
+                takenAtMs = takenAt(dateTag, name),
             )
         } finally {
             extractor.release()
@@ -87,6 +92,32 @@ object VideoProbe {
             if (name != null) return name
         }
         return uri.lastPathSegment ?: "video"
+    }
+
+    private fun sizeOf(context: Context, uri: Uri): Long? = runCatching {
+        if (uri.scheme == ContentResolver.SCHEME_FILE) uri.path?.let { java.io.File(it).length() }?.takeIf { it > 0 }
+        else context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            val i = c.getColumnIndex(OpenableColumns.SIZE)
+            if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
+        }
+    }.getOrNull()
+
+    /**
+     * Filming time: the file's date tag (UTC, like 20261227T213917.000Z) if it is set and not
+     * the 1904/1970 placeholder, else a Samsung-style name (20261227_153917.mp4, local time).
+     */
+    private fun takenAt(tag: String?, name: String): Long? {
+        tag?.let { t ->
+            for (f in listOf("yyyyMMdd'T'HHmmss.SSS'Z'", "yyyyMMdd'T'HHmmss'Z'", "yyyyMMdd'T'HHmmss")) {
+                val fmt = java.text.SimpleDateFormat(f, java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+                val ms = runCatching { fmt.parse(t)?.time }.getOrNull()
+                if (ms != null && ms > 946_684_800_000L) return ms  // after 2000
+            }
+        }
+        val m = Regex("""(20\d{6})_(\d{6})""").find(name) ?: return null
+        return runCatching {
+            java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.US).parse(m.groupValues[1] + m.groupValues[2])?.time
+        }.getOrNull()
     }
 
     /** MediaFormat stores some numbers as int on one phone and float or long on another. */

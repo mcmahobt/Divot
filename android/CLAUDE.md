@@ -38,6 +38,8 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 3. Driver, woods/hybrids, irons, wedges, putting.
 4. Skeleton overlay, body outline scaled from height/weight/sex, clubhead
    path, frame-by-frame review, rotatable 3D view (accurate and fast).
+   (2026-12-30, my call: 3D and Split taken off the review screen; the
+   raw 3D stays under "Whole clip and tools".)
 5. I never time slow motion to my swing. Import regular Samsung Slow motion
    clips, not Super slow-mo. The app finds each swing itself.
 6. After rendering a swing, prompt to save. If declined, delete it.
@@ -521,6 +523,58 @@ is measured (target under 30 s, a guess).
   picture as 1080 x 1920 (upright). Look not yet checked by eye.
   adb testing note: PowerShell 5.1 reads .ps1 files without a BOM as ANSI,
   so text like "1×" in a script does not match; build it with [char].
+  2026-12-30 (user): Split and 3D removed from the review; the film fills
+  the stage. Review3D.kt deleted (in git history, commit 857e571), review
+  data no longer runs the 3D cleanup, "Your body" left the review menu
+  (only the 3D used it). Built and installed; not checked on screen yet.
+- Import screen mockup v1 (2026-12-30, ui-mockups/import_v1.html outside
+  the repo, no real pictures): home with Import and Record, clip check
+  (real fps, slow motion fix, club picked up front, time estimate), finding
+  swings in plain steps with time left, swings found list with tempo per
+  swing and "Mark a swing by hand". Approved 2026-12-30 and built
+  (ui/home/ImportFlow.kt): the app now opens on Home (Import, Record,
+  tips, saved swings); opening a clip goes to the clip check (picture,
+  real fps, length, size, late frames, slow motion note, low frame rate
+  warning, club chips with Putter marked soon, time estimate from
+  ScanRun.estimateMs); "Find swings" shows the steps, a ring with time
+  left (from progress after 8%, the estimate before), and a clip strip
+  with candidates and swings; then the swings found list (real trace
+  thumbnail, tempo with the same pro range rule as the review cards,
+  Saved / Discarded tags, Mark a swing by hand, Review swing N). Review has
+  a back arrow to the list. Page (ScrubberViewModel.page) decides the
+  screen; system Back goes Review > list > Home. The old screen is now
+  "Frame-by-frame tools" (Home settings, the list's menu, the review menu).
+  Full/Heavy choice and Your body moved to Home settings. Saving now also
+  writes summary.json (club, times, tempo) for the home list; older saved
+  swings get one made on first start. ScanRun reports ScanProgress (stage,
+  candidates, swings, share done from typical cost per frame). Estimate
+  and time left are guesses from the 7-iron clip's costs.
+  Phone (short clip, 2026-12-30): clip check read right (240 fps, 34 MB,
+  no dropped frames, Iron chosen, estimate 17 s); progress showed the
+  steps, 1 swing found after pass 2, percent rising to 83%, time left
+  from 20 s down to 6 s; then the list (1 swing found, tempo 2.9:1 Pro
+  range, back 0.72 s, down 0.25 s, Review swing 1). That run took 32 s
+  (pass 3 24 s vs 12 s before): the phone reported thermal status 2
+  (moderate throttling) and uiautomator dumps ran every second, so not a
+  clean timing. Short clips now show length as "2.9 s" (was "0:02").
+  Second round (2026-12-30): fresh start opens on Home with the saved
+  list; review back arrow returns to the list, system Back to Home;
+  Cancel returns to the clip check and stays there (a cancelled run's
+  late progress is now ignored). Long 7-iron clip: clip check showed
+  SLOW-MO, 1:49 real, 1.3 GB, the slow motion note and "About 2 min 10 s";
+  progress read "10 moments that look like a swing", then "5 real swings,
+  5 moves skipped", "Swing 3 of 5"; list showed the same 5 swings as
+  before (tempo 2.7 to 3.0, back 0.69 to 0.74 s), ready in 150 s. Timing
+  with the phone warm (thermal 1 to 2): short clip 25.6 s through the new
+  screens vs 23.4 s through the old tools screen right after (18 s on a
+  cool phone earlier); long clip 146 s vs 124 s earlier. Heat seems to
+  explain most of it; not re-timed cool. Time left lagged on the long
+  clip (35 s shown, about 45 s real). Home list re-measures saved swings
+  with today's Measurements (summary.json "v"; LOW confidence left out):
+  the one old saved swing (test clip 1, 30 fps, old hands-based tempo
+  1.1) now shows no tempo.
+  adb testing note: an open menu shows as mCurrentFocus "Pop-Up Window";
+  it is the app's own only if mFocusedApp is still the app.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),

@@ -25,6 +25,10 @@ class VideoInfo(
     /** File times of keyframes (frames that decode on their own), sorted. */
     val syncTimesUs: LongArray,
     val probeMillis: Long,
+    /** File size in bytes, if the system says. */
+    val sizeBytes: Long? = null,
+    /** When it was filmed (ms since 1970), from the file's date tag or a Samsung-style name. */
+    val takenAtMs: Long? = null,
 ) {
     val frameCount: Int get() = frameTimesUs.size
 
@@ -78,6 +82,16 @@ class VideoInfo(
 
     /** Frame rate in real time (240 for Samsung Slow motion). */
     val realFps: Double get() = timestampFps / timeScale
+
+    /** Real length of the clip, microseconds. */
+    val realDurationUs: Long get() = (realTimesUs.lastOrNull() ?: 0L) - (realTimesUs.firstOrNull() ?: 0L)
+
+    /**
+     * Frames that came late (gap over 1.5x the usual), not counting the first gap: Samsung Slow
+     * motion files often hold the first frame about 1 s before the rest. Analysis uses the real
+     * times, so these are reported, not corrected.
+     */
+    val lateFrames: Int by lazy { (1 until gapsUs.size).count { gapsUs[it] > medianGapUs * 3 / 2 } }
 
     /** Real-time gap before frame [index], or null for the first frame. */
     fun gapBeforeUs(index: Int): Long? =
