@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.swing.Swing
 import io.github.mcmahobt.golfswing.swing.Measurement
+import io.github.mcmahobt.golfswing.swing.ProRanges
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -113,7 +114,7 @@ private fun ColumnScope.LoadedContent(vm: ScrubberViewModel, info: VideoInfo) {
         val done = vm.tracking as? TrackingState.Done
         if (done != null && vm.view == FrameView.NUMBERS) {
             val s = vm.swings.getOrNull(vm.selectedSwing)
-            MeasurementsPanel(s, s?.let { vm.measurements[it] }, Modifier.fillMaxSize())
+            MeasurementsPanel(s, s?.let { vm.measurements[it] }, (s?.let { vm.decisions[it] } as? Decision.Saved)?.club, Modifier.fillMaxSize())
         } else if (done != null && vm.view == FrameView.THREE_D) {
             Swing3D(vm, done, info)
         } else if (f != null) {
@@ -281,9 +282,9 @@ private fun SwingBar(vm: ScrubberViewModel, info: VideoInfo) {
     if (selected != null) KeepPrompt(vm, selected)
 }
 
-/** The swing's recorded numbers. No pro ranges yet: those need sourced pro data (step 5). */
+/** The swing's recorded numbers, with a pro range only where one is sourced ([ProRanges]). */
 @Composable
-private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, modifier: Modifier) {
+private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, club: Club?, modifier: Modifier) {
     Column(
         modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -298,7 +299,8 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, modifier:
             list.isEmpty() -> Text("Could not measure this swing (body not clear enough).")
             else -> {
                 Text(
-                    "Your numbers only. Pro ranges come later, from real pro swings.",
+                    "Pro ranges are shown only where published pro data measures the same thing the same way. " +
+                        "The rest are your numbers alone until pro swings are run through this app.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 list.forEach { m ->
@@ -308,6 +310,31 @@ private fun MeasurementsPanel(swing: Swing?, list: List<Measurement>?, modifier:
                             Text(
                                 String.format(Locale.US, if (m.unit == "s") "%.2f %s" else "%.1f %s", m.value, m.unit),
                                 style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        ProRanges.forKey(m.key, club)?.let { r ->
+                            fun show(v: Double) = when (m.unit) {
+                                ": 1" -> String.format(Locale.US, "%.1f:1", v)
+                                "s" -> String.format(Locale.US, "%.2f s", v)
+                                else -> String.format(Locale.US, "%.1f %s", v, m.unit)
+                            }
+                            // Compare the number as shown, so 0.698 s shown as 0.70 is not "below 0.70".
+                            val dp = if (m.unit == "s") 100.0 else 10.0
+                            val shown = Math.round(m.value * dp) / dp
+                            val where = when {
+                                shown < r.low -> "below"
+                                shown > r.high -> "above"
+                                else -> "inside"
+                            }
+                            Text(
+                                "Pro range ${show(r.low)} to ${show(r.high)} (${r.who}): you are $where it.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (r.note.isNotEmpty()) Text(r.note, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Source: ${r.source}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(

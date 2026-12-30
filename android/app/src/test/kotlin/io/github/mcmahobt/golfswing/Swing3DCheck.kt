@@ -72,5 +72,7 @@ class Swing3DCheck {
         out.put("frames", frames)
         File(file.parentFile, "swing3d.json").writeText(out.toString())
         println("${file.parentFile.name}: ${n} frames, cleanup ${"%.1f".format((t1 - t0) / 1e6)} ms, scale ${r.scale}")
+        val ms = io.github.mcmahobt.golfswing.swing.Measurements.measure(poses.toTypedArray(), times, w.toFloat(), h.toFloat(), events)
+        println("    " + ms.joinToString("  ") { "${it.key}=${"%.2f".format(it.value)}" })
     }
 }

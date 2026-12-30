@@ -1,6 +1,8 @@
 package io.github.mcmahobt.golfswing.swing
 
+import io.github.mcmahobt.golfswing.club.ClubDepth
 import io.github.mcmahobt.golfswing.club.ClubTrack
+import io.github.mcmahobt.golfswing.club.TrackedClub
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +15,7 @@ import kotlin.math.sqrt
 
 enum class Confidence { HIGH, MEDIUM, LOW }
 
-/** One recorded number. No pro range here: ranges must come from sourced pro data later. */
+/** One recorded number. Pro ranges are looked up separately ([ProRanges]), always sourced. */
 data class Measurement(
     val key: String,
     val label: String,
@@ -56,22 +58,35 @@ object Measurements {
         val dirConf = if (abs(toeDx) > 0.005) conf(vis(a, 29, 30, 31, 32)) else Confidence.LOW
 
         val out = mutableListOf<Measurement>()
+        val run = clubRun(poses, t, w, h, e)
 
-        // Tempo. Timing error is about one frame at each end.
-        val back = (t[e.top] - t[e.address]) / 1e6
-        val down = (t[e.impact] - t[e.top]) / 1e6
+        // Tempo, timed by the clubhead as in the pro data it is compared with (shaft sensors:
+        // start = club starts moving, top = club changes direction). On the range clips the
+        // hands start back 180 to 320 ms after the clubhead, so timing from the hands made the
+        // backswing look about 40% shorter (ratios 1.3 to 1.8 instead of 2.6 to 3.3).
+        // Timing error is about one frame at each end.
+        val byClub = run?.start != null && run.top != null
+        val t0 = if (byClub) run!!.start!! else e.address
+        val tTop = if (byClub) run!!.top!! else e.top
+        val back = (t[tTop] - t[t0]) / 1e6
+        val down = (t[e.impact] - t[tTop]) / 1e6
         val frameS = if (t.size > 1) (t.last() - t.first()) / 1e6 / (t.size - 1) else 0.033
         val tempoConf = when {
+            !byClub -> Confidence.LOW
             frameS / down < 0.05 -> Confidence.HIGH
             frameS / down < 0.12 -> Confidence.MEDIUM
             else -> Confidence.LOW
         }
-        out += Measurement("backswingS", "Backswing time", back, "s", tempoConf, "Address to top.")
-        out += Measurement("downswingS", "Downswing time", down, "s", tempoConf, "Top to impact.")
+        val how = if (byClub) "" else " Clubhead not seen still before the takeaway or at the top: timed from the hands " +
+            "instead, which starts later, so the backswing reads short and does not match the pro data."
+        out += Measurement("backswingS", "Backswing time", back, "s", tempoConf,
+            "From when the clubhead starts back to when it changes direction at the top.$how")
+        out += Measurement("downswingS", "Downswing time", down, "s", tempoConf,
+            "From the clubhead changing direction at the top to impact.$how")
         if (down > 0) {
             out += Measurement(
                 "tempoRatio", "Tempo ratio", back / down, ": 1", tempoConf,
-                "Backswing time divided by downswing time. At 30 fps each time can be off by a frame.",
+                "Backswing time divided by downswing time. At 30 fps each time can be off by a frame.$how",
             )
         }
 
@@ -106,7 +121,7 @@ object Measurements {
             "Positive means the hips moved toward the ball (early extension).",
         )
 
-        val club = clubMeasures(poses, t, w, h, e, torso, dir, dirConf)
+        val club = if (run == null) emptyList() else clubMeasures(poses, t, w, h, e, torso, dir, dirConf, run)
         out += club
         // Hands path stand-in for over-the-top (only when the clubhead was not tracked): hand position (toward the ball, from the hips)
         // when the hands pass shoulder height going up and coming down.
@@ -151,25 +166,51 @@ object Measurements {
      * hands. Distances from it in % torso, positive = outside (farther from the
      * golfer, above the line in the picture), negative = inside (under it).
      */
+    private class ClubRun(val from: Int, val to: Int, val tr: Array<TrackedClub?>, val start: Int?, val top: Int?)
+
+    /**
+     * Tracked clubhead from 600 ms before the hands start back to just after impact, with the
+     * moment it starts back (last frame it sat still for 100 ms, see [ClubDepth.stillBefore]) and
+     * the top (its slowest moment, where it changes direction, from 200 ms before to 120 ms after
+     * the hands' highest point). Checked by eye on two 7-iron swings.
+     */
+    private fun clubRun(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents): ClubRun? {
+        val from = (0 until e.address).firstOrNull { t[e.address] - t[it] <= 600_000L } ?: e.address
+        val to = (e.impact + 30).coerceAtMost(poses.size - 1)
+        if (to <= from) return null
+        val times = LongArray(to - from + 1) { t[from + it] }
+        val tr = ClubTrack.track((from..to).map { poses[it]?.club }, times, w / h, t[e.impact])
+        if (tr.all { it == null }) return null
+        val still = ClubDepth.stillBefore(tr, times, e.address - from, w / h)
+        val start = if (still >= 0) still + from else null
+        var top: Int? = null; var best = Double.MAX_VALUE
+        for (i in (from + 1) until to) {
+            if (t[i] - t[e.top] !in -200_000L..120_000L) continue
+            val a = tr[i - 1 - from]; val b = tr[i + 1 - from]; val c = tr[i - from]
+            if (a == null || b == null || c == null || c.estimated) continue
+            val v = hypot((b.x - a.x) * w.toDouble(), (b.y - a.y) * h.toDouble()) / ((t[i + 1] - t[i - 1]) / 1e6)
+            if (v < best) { best = v; top = i }
+        }
+        return ClubRun(from, to, tr, start, top)
+    }
+
     private fun clubMeasures(
         poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents,
-        torso: Double, dir: Double, dirConf: Confidence,
+        torso: Double, dir: Double, dirConf: Confidence, run: ClubRun,
     ): List<Measurement> {
-        val from = (0 until e.address).firstOrNull { t[e.address] - t[it] <= 250_000L } ?: e.address
-        val to = (e.impact + 30).coerceAtMost(poses.size - 1)
-        if (to <= from) return emptyList()
-        val tr = ClubTrack.track(
-            (from..to).map { poses[it]?.club }, LongArray(to - from + 1) { t[from + it] }, w / h, t[e.impact],
-        )
+        val from = run.from; val to = run.to; val tr = run.tr
         fun club(i: Int): Pt? = tr.getOrNull(i - from)?.let { Pt(it.x * w.toDouble(), it.y * h.toDouble()) }
         fun estimated(i: Int) = tr.getOrNull(i - from)?.estimated ?: true
         fun hands(i: Int): Pt? = poses.getOrNull(i)?.let { f ->
             Pt(HANDS.sumOf { f.x[it].toDouble() } / 4 * w, HANDS.sumOf { f.y[it].toDouble() } / 4 * h)
         }
-        // Ball and hands at the settled address (frames just before the takeaway starts).
-        // 170 ms to 12 ms before the takeaway (by time, so it means the same at any frame rate).
+        // Ball and hands at the settled address: the 160 ms before the clubhead starts back (by
+        // time, so it means the same at any frame rate). Without that moment, 170 to 12 ms before
+        // the hands start back, when the clubhead may already be moving.
+        val s0 = run.start
         val pre = (from until e.address).filter {
-            t[e.address] - t[it] in 12_000L..170_000L && club(it) != null && hands(it) != null
+            (if (s0 != null) t[s0] - t[it] in 0L..160_000L else t[e.address] - t[it] in 12_000L..170_000L) &&
+                club(it) != null && hands(it) != null
         }
         if (pre.size < 3) return emptyList()
         fun med(v: List<Double>) = v.sorted()[v.size / 2]

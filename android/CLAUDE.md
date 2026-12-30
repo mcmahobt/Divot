@@ -73,6 +73,7 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 - Build ranges by running pro swings through this same pipeline.
 - Candidate: github.com/wmcnally/golfdb (1,400 pro swings). Use only
   down-the-line clips. Check the license and video rights first.
+  (Checked 2026-12-29: not usable, see Findings.)
   Putting needs another source.
 - Never invent pro numbers. With no sourced range, show my number alone.
 - Each finding: measurement, pro range, confidence, why it matters, one fix.
@@ -99,6 +100,9 @@ is measured (target under 30 s, a guess).
 - Versions: AGP 9.4.1 (built-in Kotlin), Kotlin 2.5.0, Gradle 9.8.1,
   Compose BOM 2026.12.00 (needs compileSdk 37.2). minSdk 29, targetSdk 36.
 - Logcat tag SwingTiming prints each imported clip's timing report.
+- Before reading the phone's screen (uiautomator) or sending taps over adb,
+  check the app is in front (dumpsys window | grep mCurrentFocus): the
+  phone may be in use. No screenshots of the phone.
 - Quick test without tapping the picker: copy a clip into the app's own
   Android/data/<package>/files folder and start MainActivity with a VIEW
   intent and a file:// URI. If adb creates that folder, chmod 755 the folder
@@ -391,8 +395,9 @@ is measured (target under 30 s, a guess).
   trace starts there; clubhead depth pulled to the ball at impact over
   +-50 ms (a guess, not measured). 3D view leaves room under the feet.
   Skeleton height 1.58 m vs the 1.83 m setting (scale 1.16).
-  Same finding affects measurements: their settled-address window (170 to
-  12 ms before address) overlaps the clubhead starting back (not fixed).
+  Same finding affected measurements: their settled-address window (170 to
+  12 ms before address) overlapped the clubhead starting back (fixed
+  2026-12-29, see "Published pro numbers").
 - 3D second round (user, 2026-12-28: "weird kink in the backswing path, and
   the downswing body mechanics aren't right"; at impact the trail knee was
   bent hard with the heel fully up). Causes and fixes:
@@ -420,6 +425,53 @@ is measured (target under 30 s, a guess).
   Known: 3D shaft length still varies 0.35 to 1.17 m (perspective, not new).
   Phone: cleanup 110 to 160 ms per swing (560 on the first), club 27 ms.
   User: "Looks good" (2026-12-28). Step 3 signed off.
+- Pro data sources (2026-12-29, step 5 start). golfdb
+  (github.com/wmcnally/golfdb): README says the repo is licensed Creative
+  Commons Attribution-NonCommercial 4.0 (no commercial use); the repo has no
+  licence file. The annotations (golfDB.mat/.pkl) are in that repo. Videos
+  are not included: 1,400 swings cut from 580 YouTube videos, mostly PGA,
+  LPGA and Champions Tour players; the paper (arXiv 1903.06528) says nothing
+  about permission from the video owners. Sampled at 30 fps 720p, slow-motion
+  native rates unknown. Fails the licence rule (non-commercial data, and
+  video rights belong to the uploaders or tours). Not legal advice.
+  CaddieSet (github.com/damilab/CaddieSet, CVPR workshop 2025): MIT licence
+  (commercial use allowed), but 8 golfers of mixed skill (not pros), and it
+  releases a table of joint-derived features and launch-monitor numbers, not
+  video (833 down-the-line shots, 924 face-on). Not a pro range; possibly
+  useful later for ball-flight links. Roboflow "SwingSegmentation" (CC BY
+  4.0) is a segmentation set, not pro swings.
+- Published pro numbers (2026-12-29). Tempo: Grober and Cholewicki, Yale
+  (arXiv physics/0611291, 2006): accelerometers in the shaft (about 250 Hz),
+  5-iron, 10 to 20 swings each; 12 playing professionals had backswing /
+  downswing 2.5 to 3.5 (average near 3.0) and backswings clustered around
+  0.7 to 0.8 s; teaching pros and good amateurs (13) and others (18) also
+  averaged 3.0 but varied far more. Start = club starts moving, top = club
+  changes direction. They also quote Tour Tempo (Novosel and Garrity 2004,
+  30 fps video): most pros 24/8 frames, range 21/7 to 30/10. Posture:
+  Kim et al. 2018 (J Sports Sci Med 17:589, 11 KPGA pros, 5-iron, Vicon):
+  trunk flexion at address 41.5 deg, but trunk = C7 to the back of the
+  pelvis, not shoulder to hip joints as in the app (app reads about 30), so
+  not comparable; their knee table could not be read. Club path: USGA report
+  R22-01 (launch conditions by skill level) blocked automated reading, and
+  auto mode blocked opening it in the built-in browser. MyGolfSpy (tour
+  tempo about 3.7 to 3.9 : 1) and Penn State's linear motion pages also
+  blocked; not used.
+  App changes: Measurements now times tempo from the clubhead (start = last
+  frame it sat still for 100 ms, top = its slowest moment from 200 ms
+  before to 120 ms after the hands' top), checked by eye on two 7-iron
+  swings. The hands start back 180 to 320 ms after the clubhead, so tempo
+  read 1.3 to 1.8 : 1 before; now 2.6 to 3.3 : 1 on 8 swings (7-iron and
+  9-iron), backswing 0.69 to 0.75 s, downswing 0.22 to 0.27 s: inside the
+  pro range. The settled address for the plane line is now the 160 ms
+  before the clubhead starts back. That moved other numbers on these 8
+  swings: shaft angle 53 to 56 deg (was 52 to 73), club path -0.9 to +2.1
+  deg (was +3 to +12, still LOW confidence and unchecked), going back -24
+  to -55, over the top 48 to 75. ProRanges.kt holds sourced ranges; Numbers
+  shows them with source and inside/above/below for irons (or club not yet
+  chosen). Phone (7-iron clip): same numbers as the PC, all 5 swings 2.55 to
+  2.98 : 1, backswing 0.69 to 0.73 s; Numbers showed the range and source.
+  Fixed after: 0.698 s shown as "0.70" said "below" 0.70 (now compares the
+  shown number); not yet seen on screen.
 - PC check of the 3D (no phone needed): app/src/test Swing3DCheck runs the
   app's own Cleanup3D, ClubTrack and ClubDepth on pulled swing.json files
   (set GOLF3D_INPUT to their folder; skipped otherwise) and writes

@@ -4,7 +4,7 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-28. Step 3 (3D cleanup) signed off.
+Last updated: 2026-12-29. Step 5 in progress: tempo range sourced.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -83,11 +83,39 @@ swings list, delete original.
       low-confidence estimate, not checked against a launch monitor)
 
 ## Step 5. Review against pro data (irons first)
-- [ ] Check golfdb licence and video rights
-- [ ] Run pro down-the-line swings through this same app pipeline
+- [x] Check golfdb licence and video rights: not usable (non-commercial
+      licence; YouTube footage with no stated permission). CaddieSet (MIT)
+      checked too: amateurs, no video
+- [x] You: chose both published numbers and filming strong players
+      (2026-12-29)
+- [x] Published numbers: tempo only so far (Yale shaft-sensor study, 12
+      playing pros, 5-iron: ratio 2.5 to 3.5, backswing about 0.7 to 0.8 s).
+      Tempo now timed from the clubhead like the study. Shown in Numbers
+      with its source (seen on the phone; the rounding fix not yet seen).
+      7-iron clip on the phone: all 5 swings 2.55 to 2.98 : 1, inside
+- [ ] Club path range: USGA launch study (by skill level) could not be
+      read here (site blocks automated reading); open it yourself if wanted
+- [ ] Posture ranges (spine tilt, knee bend, early extension): published
+      studies use other body points, so these wait for filmed players
+- [ ] You: film strong players (plan below)
+- [ ] App: mark a saved swing as a reference swing (golfer, handicap,
+      consent) and build ranges from them
 - [ ] Pro ranges per club type (never invented; my number alone if none)
 - [ ] Review screen: measurement, pro range, confidence, why, one fix;
       biggest one or two issues first
+
+Filming plan for strong players (draft):
+- Who: club or teaching pros and low-handicap players (about 2 or
+  better). Label ranges with who they are, not "tour pros". Aim for 10 or
+  more golfers; 5 swings each with a 7-iron first, then other clubs.
+- Camera: same as your range clips: Samsung Slow motion, down the line
+  from behind the hands on the target line, tripod, whole body and club
+  in frame, same height and distance every time.
+- Permission: written consent from each golfer before filming: what is
+  filmed, that only measurements are used to build ranges in an app that
+  may be sold, that video stays private on your phone and is never
+  posted, and that they can withdraw. Not legal advice: have it checked
+  before selling.
 
 ## Step 6. Other clubs, then putting
 - [ ] You: film driver and woods/hybrids sets
@@ -99,4 +127,5 @@ swings list, delete original.
 Step 1 signed off (extras left: saved swings list, delete original). Step 2 built, waiting
 on a real-swing test. Step 3 signed off (extras left: joint limits, club length from the
 club chosen). Step 4 finished for irons. Next: step 5, review against pro data, starting
-with the golfdb licence check. Step 6 not started.
+golfdb ruled out on licence; tempo has a published pro range, other
+ranges wait for filmed strong players (2026-12-29). Step 6 not started.
