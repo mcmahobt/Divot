@@ -7,8 +7,9 @@ Where we stand against the brief. Updated whenever a step is finished.
 Last updated: 2026-12-30. Step 5 in progress: tempo range sourced,
 reference-swing marking done, new review screen built (film only since
 2026-12-30), new import screens built from the approved mockup (checked on
-the phone). Next: you film strong players; meanwhile, review findings
-(why it matters, one fix) and opening saved swings.
+the phone), findings on the swing screen built from the approved mockup v2
+(checked on the phone, you signed off the drawings). Next: you film strong
+players; meanwhile, opening saved swings.
 
 ## Step 1. Import, find swings, skeleton, scrubber, 3D, Save/Discard
 - [x] Import a clip, real frame timestamps, frame scrubber
@@ -128,8 +129,19 @@ swings list, delete original.
       clip check, progress, Cancel, swings found, review and back. Same 5
       swings as before on the long clip. Not re-timed on a cool phone
       (warm: short 26 s, long 146 s; was 18 s and 124 s)
-- [ ] Review screen findings: measurement, pro range, confidence, why, one
-      fix; biggest one or two issues first
+- [x] Review screen findings: measurement, pro range, confidence, why, one
+      fix; biggest one or two issues first. Mockup v2 (ui-mockups/
+      findings_v2.html, outside the repo) approved and built 2026-12-30:
+      cards under the film (tempo, over the top, hips to ball, spine tilt,
+      shaft angle); tapping one jumps the film to where it was measured,
+      draws it there and opens its recommendation under the card. Film
+      zooms to the swing. PC tests pass; on the phone all 5 cards jump,
+      draw and open right; you checked the drawings ("Looks right"). Also
+      fixed: address numbers were read 0.2 to 0.3 s into the takeaway;
+      spine tilt now 34 to 39 deg (was 29 to 34), hips toward ball now
+      +2 to +8% (was -1 to -7)
+- [ ] "Different from your usual": compare a swing with your own saved
+      swings (option B from the findings mockup; waiting for your call)
 
 Filming plan for strong players (draft):
 - Who: club or teaching pros and low-handicap players (about 2 or

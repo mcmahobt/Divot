@@ -24,7 +24,60 @@ data class Measurement(
     val confidence: Confidence,
     /** What it means, in plain words. */
     val note: String,
+    /** Why the confidence is what it is, in plain words ("" if not given). */
+    val reason: String = "",
 )
+
+/** A point on the upright picture, 0..1 of its width and height. */
+data class P2(val x: Float, val y: Float)
+
+/**
+ * Where on the picture a swing's numbers were measured, so the review can draw them on the film
+ * exactly as measured. Frame indices are into the clip's frames (as [SwingEvents]).
+ */
+data class MeasureMarks(
+    /** Hands' address (posture numbers) and impact. */
+    val address: Int,
+    val impact: Int,
+    /** Tempo moments from the clubhead: starts back, changes direction at the top. Null = timed from the hands. */
+    val clubStart: Int?,
+    val clubTop: Int?,
+    /** Plane line at address: the ball (clubhead) and the hands. */
+    val ball: P2?,
+    val handsAddress: P2?,
+    /** Hands passing hip height going back and coming down, and the clubhead there. */
+    val up: Int?,
+    val dn: Int?,
+    val clubUp: P2?,
+    val clubDn: P2?,
+    val clubUpFilled: Boolean,
+    val clubDnFilled: Boolean,
+    /** Middle of the hips at address and impact, middle of the shoulders at address and impact. */
+    val hipAddress: P2,
+    val hipImpact: P2,
+    val shoulderAddress: P2,
+    val shoulderImpact: P2,
+    /** +1 if the ball is toward larger x on the picture, else -1. */
+    val toward: Int,
+)
+
+/** Collects [MeasureMarks] while measuring. */
+private class MarksSink {
+    var clubStart: Int? = null; var clubTop: Int? = null
+    var ball: P2? = null; var hands: P2? = null
+    var up: Int? = null; var dn: Int? = null
+    var clubUp: P2? = null; var clubDn: P2? = null
+    var upFilled = false; var dnFilled = false
+    var hipA: P2? = null; var hipI: P2? = null; var shA: P2? = null; var shI: P2? = null
+    var toward = 1
+    var address: Int? = null
+    fun build(e: SwingEvents): MeasureMarks? {
+        return MeasureMarks(
+            address ?: e.address, e.impact, clubStart, clubTop, ball, hands, up, dn, clubUp, clubDn, upFilled, dnFilled,
+            hipA ?: return null, hipI ?: return null, shA ?: return null, shI ?: return null, toward,
+        )
+    }
+}
 
 /**
  * Measurements for one swing from the 2D video landmarks (brief: score from
@@ -38,8 +91,24 @@ object Measurements {
 
     private class Pt(val x: Double, val y: Double)
 
-    fun measure(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents): List<Measurement> {
-        val a = poses.getOrNull(e.address) ?: return emptyList()
+    fun measure(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents): List<Measurement> =
+        analyze(poses, t, w, h, e, null)
+
+    /** As [measure], plus where on the picture each number was measured (null if it could not be measured). */
+    fun measureWithMarks(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents): Pair<List<Measurement>, MeasureMarks?> {
+        val sink = MarksSink()
+        val list = analyze(poses, t, w, h, e, sink)
+        return list to (if (list.isEmpty()) null else sink.build(e))
+    }
+
+    private fun analyze(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents, sink: MarksSink?): List<Measurement> {
+        val run = clubRun(poses, t, w, h, e)
+        // Posture at address is read where the clubhead starts back (the golfer is still set up).
+        // The swing finder's address is when the hands start moving, 180 to 320 ms later on the
+        // range clips, which is already in the takeaway (changed 2026-12-30).
+        val ia = run?.start?.takeIf { poses.getOrNull(it) != null } ?: e.address
+        val a = poses.getOrNull(ia) ?: return emptyList()
+        sink?.address = ia
         val top = poses.getOrNull(e.top) ?: return emptyList()
         val imp = poses.getOrNull(e.impact) ?: return emptyList()
         fun p(f: PoseFrame, i: Int) = Pt(f.x[i] * w.toDouble(), f.y[i] * h.toDouble())
@@ -50,15 +119,25 @@ object Measurements {
 
         val torso = dist(mid(a, 11, 12), mid(a, 23, 24))
         if (torso < 1) return emptyList()
+        fun norm(p: Pt) = P2((p.x / w).toFloat(), (p.y / h).toFloat())
+        // The point that sets a confidence: the lowest part, or [ok] when every part is high.
+        fun reasonOf(ok: String, vararg parts: Pair<Confidence, String>): String =
+            parts.maxByOrNull { it.first.ordinal }?.takeIf { it.first != Confidence.HIGH }?.second ?: ok
 
         // Which way the golfer faces in the picture (toward the ball): toes ahead of heels.
         val toeDx = (a.x[31] + a.x[32] - a.x[29] - a.x[30]) / 2.0
         val noseDx = a.x[0] - (a.x[23] + a.x[24]) / 2.0
         val dir = if (abs(toeDx) > 0.005) sign(toeDx) else sign(noseDx)
         val dirConf = if (abs(toeDx) > 0.005) conf(vis(a, 29, 30, 31, 32)) else Confidence.LOW
+        val dirWhy = if (abs(toeDx) > 0.005) "Which way you face comes from your feet, and they are partly hidden."
+        else "Which way you face is a guess: your feet were not clear."
+        sink?.apply {
+            toward = if (dir < 0) -1 else 1
+            hipA = norm(mid(a, 23, 24)); hipI = norm(mid(imp, 23, 24))
+            shA = norm(mid(a, 11, 12)); shI = norm(mid(imp, 11, 12))
+        }
 
         val out = mutableListOf<Measurement>()
-        val run = clubRun(poses, t, w, h, e)
 
         // Tempo, timed by the clubhead as in the pro data it is compared with (shaft sensors:
         // start = club starts moving, top = club changes direction). On the range clips the
@@ -77,16 +156,23 @@ object Measurements {
             frameS / down < 0.12 -> Confidence.MEDIUM
             else -> Confidence.LOW
         }
+        if (byClub) { sink?.clubStart = t0; sink?.clubTop = tTop }
+        val tempoWhy = when {
+            !byClub -> "The clubhead was not seen still before the takeaway or at the top, so this is timed from the hands."
+            tempoConf == Confidence.HIGH -> String.format(java.util.Locale.US, "Clubhead seen still at the start and turning at the top, %.0f fps.", 1 / frameS)
+            else -> String.format(java.util.Locale.US, "At %.0f fps each time can be off by a frame.", 1 / frameS)
+        }
         val how = if (byClub) "" else " Clubhead not seen still before the takeaway or at the top: timed from the hands " +
             "instead, which starts later, so the backswing reads short and does not match the pro data."
         out += Measurement("backswingS", "Backswing time", back, "s", tempoConf,
-            "From when the clubhead starts back to when it changes direction at the top.$how")
+            "From when the clubhead starts back to when it changes direction at the top.$how", tempoWhy)
         out += Measurement("downswingS", "Downswing time", down, "s", tempoConf,
-            "From the clubhead changing direction at the top to impact.$how")
+            "From the clubhead changing direction at the top to impact.$how", tempoWhy)
         if (down > 0) {
             out += Measurement(
                 "tempoRatio", "Tempo ratio", back / down, ": 1", tempoConf,
                 "Backswing time divided by downswing time. At 30 fps each time can be off by a frame.$how",
+                tempoWhy,
             )
         }
 
@@ -95,6 +181,7 @@ object Measurements {
         out += Measurement(
             "spineTiltAddress", "Spine tilt at address", tiltA, "deg", conf(vis(a, 11, 12, 23, 24)),
             "Forward bend of the line from hips to shoulders, from vertical.",
+            reasonOf("Hips and shoulders clearly seen.", conf(vis(a, 11, 12, 23, 24)) to "Hips or shoulders partly hidden at address."),
         )
         val kneeL = angle(p(a, 23), p(a, 25), p(a, 27))
         val kneeR = angle(p(a, 24), p(a, 26), p(a, 28))
@@ -103,6 +190,7 @@ object Measurements {
         out += Measurement(
             "kneeFlexAddress", "Knee bend at address", 180 - knee, "deg", conf(maxOf(vL, vR)),
             "How far the knees bend from straight (0 = straight legs).",
+            reasonOf("Legs clearly seen.", conf(maxOf(vL, vR)) to "Legs partly hidden at address."),
         )
 
         // Keeping posture: spine tilt change from address to impact.
@@ -111,6 +199,11 @@ object Measurements {
             "spineTiltChange", "Spine tilt change, address to impact", tiltI - tiltA, "deg",
             lower(conf(vis(a, 11, 12, 23, 24)), conf(vis(imp, 11, 12, 23, 24))),
             "Negative means standing up through the ball.",
+            reasonOf(
+                "Hips and shoulders clearly seen.",
+                conf(vis(a, 11, 12, 23, 24)) to "Hips or shoulders partly hidden at address.",
+                conf(vis(imp, 11, 12, 23, 24)) to "Hips or shoulders partly hidden at impact.",
+            ),
         )
 
         // Early extension: hips moving toward the ball by impact.
@@ -119,9 +212,10 @@ object Measurements {
             "earlyExtension", "Hips toward ball, address to impact", hipMove, "% torso",
             lower(conf(minOf(vis(a, 23, 24), vis(imp, 23, 24))), dirConf),
             "Positive means the hips moved toward the ball (early extension).",
+            reasonOf("Hips and feet clearly seen.", conf(minOf(vis(a, 23, 24), vis(imp, 23, 24))) to "Hips partly hidden at address or impact.", dirConf to dirWhy),
         )
 
-        val club = if (run == null) emptyList() else clubMeasures(poses, t, w, h, e, torso, dir, dirConf, run)
+        val club = if (run == null) emptyList() else clubMeasures(poses, t, w, h, e, torso, dir, dirConf, dirWhy, run, sink)
         out += club
         // Hands path stand-in for over-the-top (only when the clubhead was not tracked): hand position (toward the ball, from the hips)
         // when the hands pass shoulder height going up and coming down.
@@ -147,6 +241,7 @@ object Measurements {
         out += Measurement(
             "handsHeightTop", "Hands height at top", handTop, "% torso", conf(vis(top, 15, 16, 23, 24)),
             "Hands above the hips at the top, in torso lengths times 100.",
+            reasonOf("Hands and hips clearly seen.", conf(vis(top, 15, 16, 23, 24)) to "Hands or hips partly hidden at the top."),
         )
         return out
     }
@@ -206,7 +301,7 @@ object Measurements {
 
     private fun clubMeasures(
         poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents,
-        torso: Double, dir: Double, dirConf: Confidence, run: ClubRun,
+        torso: Double, dir: Double, dirConf: Confidence, dirWhy: String, run: ClubRun, sink: MarksSink?,
     ): List<Measurement> {
         val from = run.from; val to = run.to; val tr = run.tr
         fun club(i: Int): Pt? = tr.getOrNull(i - from)?.let { Pt(it.x * w.toDouble(), it.y * h.toDouble()) }
@@ -228,6 +323,8 @@ object Measurements {
         val hA = Pt(med(pre.map { hands(it)!!.x }), med(pre.map { hands(it)!!.y }))
         val len = dist(ball, hA)
         if (len < 1) return emptyList()
+        sink?.ball = P2((ball.x / w).toFloat(), (ball.y / h).toFloat())
+        sink?.hands = P2((hA.x / w).toFloat(), (hA.y / h).toFloat())
         val ux = (hA.x - ball.x) / len; val uy = (hA.y - ball.y) / len
         var nx = -uy; var ny = ux
         if (nx * dir < 0) { nx = -nx; ny = -ny }
@@ -254,21 +351,35 @@ object Measurements {
         out += Measurement(
             "clubPlaneAngle", "Shaft angle at address", angle, "deg", lower(Confidence.HIGH, dirConf),
             "Angle of the shaft from the ground in the picture. This line is the plane line below.",
+            if (dirConf == Confidence.HIGH) "Clubhead and hands clearly seen at address." else dirWhy,
         )
         val up = hipCross(from, e.top, rising = true)
         val dn = hipCross(e.top, e.impact, rising = false)
+        sink?.up = up; sink?.dn = dn
+        up?.let { i -> club(i)?.let { sink?.clubUp = P2((it.x / w).toFloat(), (it.y / h).toFloat()) }; sink?.upFilled = estimated(i) }
+        dn?.let { i -> club(i)?.let { sink?.clubDn = P2((it.x / w).toFloat(), (it.y / h).toFloat()) }; sink?.dnFilled = estimated(i) }
         fun c(i: Int) = lower(if (estimated(i) || slow) Confidence.LOW else Confidence.MEDIUM, dirConf)
+        // Why: the weakest part. Seen clubheads are still MEDIUM: measured on the flat picture.
+        fun cWhy(vararg pts: Pair<Int, String>): String {
+            if (slow) return String.format(java.util.Locale.US, "Low frame rate (%.0f fps): the club moves far between frames.", fps)
+            pts.firstOrNull { estimated(it.first) }?.let { return "${it.second}, the clubhead was hidden, so the tracker filled in its spot." }
+            if (dirConf != Confidence.HIGH) return dirWhy
+            return "Measured on the flat picture, so a camera a little off the target line moves it."
+        }
         if (up != null) out += Measurement(
             "clubPlaneBack", "Clubhead vs plane line, going back", off(club(up)!!), "% torso", c(up),
             "When the hands pass hip height on the backswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
+            cWhy(up to "Going back"),
         )
         if (dn != null) out += Measurement(
             "clubPlaneDown", "Clubhead vs plane line, coming down", off(club(dn)!!), "% torso", c(dn),
             "When the hands pass hip height on the downswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
+            cWhy(dn to "Coming down"),
         )
         if (up != null && dn != null) out += Measurement(
             "overTheTop", "Over the top", off(club(dn)!!) - off(club(up)!!), "% torso", lower(c(up), c(dn)),
             "Coming down minus going back, both at hip height. Positive = the club came down above (outside) the way it went back." + slowNote,
+            cWhy(up to "Going back", dn to "Coming down"),
         )
         // Club path: sideways speed across the plane line just before impact, against the
         // clubhead speed 20 to 40 ms before impact (when it moves across the picture).
@@ -283,6 +394,7 @@ object Measurements {
                 "clubPath", "Club path at impact", Math.toDegrees(atan2(side, speed)), "deg", Confidence.LOW,
                 "Positive = in to out, negative = out to in. Assumes the camera points straight down the target line: " +
                     "a camera turned 5 degrees moves this by about 5. Needs a frame rate of 120 fps or more.",
+                "Assumes the camera points straight down the target line; a camera turned 5 degrees moves it by about 5.",
             )
         }
         return out

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,11 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -51,14 +54,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -73,9 +79,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.storage.Club
 import io.github.mcmahobt.golfswing.swing.Confidence
+import io.github.mcmahobt.golfswing.swing.Finding
+import io.github.mcmahobt.golfswing.swing.FindingMoment
+import io.github.mcmahobt.golfswing.swing.FindingStatus
+import io.github.mcmahobt.golfswing.swing.Findings
+import io.github.mcmahobt.golfswing.swing.MeasureMarks
 import io.github.mcmahobt.golfswing.swing.Measurement
-import io.github.mcmahobt.golfswing.swing.ProRange
-import io.github.mcmahobt.golfswing.swing.ProRanges
 import io.github.mcmahobt.golfswing.ui.Decision
 import io.github.mcmahobt.golfswing.ui.MeasurementsPanel
 import io.github.mcmahobt.golfswing.ui.ReferenceDialog
@@ -91,9 +100,11 @@ import kotlin.math.abs
 private val SPEEDS = listOf(0.125f to "⅛×", 0.25f to "¼×", 0.5f to "½×", 1f to "1×")
 
 /**
- * Swing review: the film with the clubhead trace up front, with a timeline, playback and the key
- * numbers below. Everything else sits behind the menu. (The 3D view and Split were taken out on
- * 2026-12-30; the raw 3D is still under "Whole clip and tools".)
+ * Swing review: the film with the clubhead trace up front, a play bar, and the findings as cards
+ * below. Tapping a card jumps the film to where that number was measured, draws it on the film,
+ * and opens its recommendation under the card (findings mockup v2, approved 2026-12-30).
+ * Everything else sits behind the menu. (The 3D view and Split were taken out on 2026-12-30; the
+ * raw 3D is still under "Whole clip and tools".)
  */
 @Composable
 fun ReviewScreen(
@@ -109,6 +120,7 @@ fun ReviewScreen(
     val context = LocalContext.current
     val swing = vm.swings.getOrNull(vm.selectedSwing)
     val list = swing?.let { vm.measurements[it] }
+    val marks = swing?.let { vm.marks[it] }
     val data by produceState<ReviewData?>(null, done, swing, list) {
         value = null
         value = if (swing == null) null else withContext(Dispatchers.Default) {
@@ -175,6 +187,27 @@ fun ReviewScreen(
 
     val decision = swing?.let { vm.decisions[it] }
     val club = (decision as? Decision.Saved)?.club ?: vm.club
+    val findings = remember(list, club, vm.referenceSet) { list?.let { Findings.build(it, club, vm.referenceSet) } }
+    var sel by remember(swing) { mutableStateOf<String?>(null) }
+    val selected = findings?.firstOrNull { it.key == sel }
+    fun momentIndex(f: Finding): Int {
+        val dd = d ?: return 0
+        fun win(i: Int?) = i?.let { (it - dd.from).coerceIn(0, dd.n - 1) }
+        return when (f.moment) {
+            FindingMoment.CLUB_START -> dd.iStart
+            FindingMoment.ADDRESS -> win(marks?.address) ?: dd.iStart
+            FindingMoment.TOP -> dd.iTop
+            FindingMoment.COMING_DOWN -> win(marks?.dn) ?: ((dd.iTop + dd.iImpact) / 2)
+            FindingMoment.IMPACT -> dd.iImpact
+        }
+    }
+    // Lead with the biggest issue: open it once per swing, when the numbers arrive.
+    var autoPicked by remember(swing) { mutableStateOf(false) }
+    LaunchedEffect(d?.from, findings) {
+        if (d == null || findings == null || autoPicked) return@LaunchedEffect
+        autoPicked = true
+        findings.firstOrNull { it.rank == 1 }?.let { sel = it.key; jump(momentIndex(it)) }
+    }
 
     Column(modifier.fillMaxSize().background(Pal.bg)) {
         // Header.
@@ -222,7 +255,7 @@ fun ReviewScreen(
                     Text("Preparing the swing...", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 }
             } else {
-                VideoPane(player, d, idx, showTrace, live, showPlane, showBody, onTap = { playing = !playing }, modifier = Modifier.fillMaxSize())
+                VideoPane(player, d, idx, showTrace, live, showPlane, showBody, selected, marks, onTap = { playing = !playing }, modifier = Modifier.fillMaxSize())
                 // Tools, top right.
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToolButton(GlyphKind.TRACE, showTrace, "Club trace") { showTrace = !showTrace }
@@ -232,54 +265,68 @@ fun ReviewScreen(
                 }
                 // Phase, bottom left.
                 PhasePill(d, idx, Modifier.align(Alignment.BottomStart).padding(8.dp))
-                if (d.slow) Glass(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                    Text("Low frame rate: club path is an estimate", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selected != null) Glass {
+                        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(findingColor(selected)))
+                            Text(selected.title, color = findingColor(selected), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    if (d.slow) Glass {
+                        Text("Low frame rate: club path is an estimate", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
                 }
             }
         }
 
         if (d != null) {
-            // Key moments.
-            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Address" to d.iStart, "Top" to d.iTop, "Impact" to d.iImpact, "Finish" to d.iFinish).forEach { (name, k) ->
-                    val on = idx == k
-                    Row(
-                        Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp))
-                            .background(if (on) Pal.panel2 else Pal.panel)
-                            .border(1.dp, if (on) Pal.accent.copy(alpha = 0.7f) else Pal.line, RoundedCornerShape(12.dp))
-                            .clickable { jump(k) },
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (name == "Impact") Color.White else d.phaseColor(k)))
-                        Text(name, color = if (on) Pal.text else Pal.soft, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
-            Timeline(d, idx, list, Modifier.padding(horizontal = 10.dp)) { k -> playing = false; idx = k }
-            // Transport.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Pal.panel)) {
-                    SPEEDS.forEach { (v, label) ->
-                        val on = speed == v
-                        Text(
-                            label, color = if (on) Pal.onAccent else Pal.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Pal.accent else Color.Transparent)
-                                .clickable { speed = v }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                RoundIcon(GlyphKind.LEFT, "Back one frame", size = 42) { jump(idx - 1) }
+            // Play bar: frame back, play, frame forward, timeline, speed.
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(GlyphKind.LEFT, "Back one frame", size = 36) { jump(idx - 1) }
                 Box(
-                    Modifier.padding(horizontal = 6.dp).size(54.dp).clip(CircleShape).background(Color.White).clickable { playing = !playing }
+                    Modifier.size(42.dp).clip(CircleShape).background(Color.White).clickable { playing = !playing }
                         .semantics { contentDescription = if (playing) "Pause" else "Play" },
                     contentAlignment = Alignment.Center,
-                ) { Glyph(if (playing) GlyphKind.PAUSE else GlyphKind.PLAY, Color(0xFF0B0F0D), 26.dp) }
-                RoundIcon(GlyphKind.RIGHT, "Forward one frame", size = 42) { jump(idx + 1) }
+                ) { Glyph(if (playing) GlyphKind.PAUSE else GlyphKind.PLAY, Color(0xFF0B0F0D), 20.dp) }
+                RoundIcon(GlyphKind.RIGHT, "Forward one frame", size = 36) { jump(idx + 1) }
+                Timeline(d, idx, list, Modifier.weight(1f)) { k -> playing = false; idx = k }
+                val label = SPEEDS.firstOrNull { it.first == speed }?.second ?: "¼×"
+                Text(
+                    label, color = Pal.soft, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Pal.panel)
+                        .clickable { speed = SPEEDS[(SPEEDS.indexOfFirst { it.first == speed } + 1) % SPEEDS.size].first }
+                        .semantics { contentDescription = "Speed $label, tap to change" }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                )
             }
-            MetricCards(d, list, club, vm, Modifier.padding(top = 10.dp, bottom = 10.dp)) { k, plane ->
-                if (plane) showPlane = true
-                jump(k)
+            // Findings: a card per number; the tapped one is drawn on the film and opens below.
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("FINDINGS", color = Pal.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
+                if (findings != null) {
+                    val work = findings.any { it.status == FindingStatus.WORK_ON }
+                    Text(
+                        Findings.summary(findings), color = if (work) Pal.amber else if (findings.any { it.status == FindingStatus.MATCHES }) Color(0xFF6EE3A4) else Pal.soft,
+                        fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                } else Spacer(Modifier.weight(1f))
+                Text("All numbers", color = Pal.accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { numbers = true }.padding(4.dp))
+            }
+            if (findings == null) {
+                Text("Measuring...", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 14.dp, bottom = 12.dp))
+            } else {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    findings.forEach { f ->
+                        FindingCard(f, f.key == sel) {
+                            if (sel == f.key) sel = null
+                            else { sel = f.key; jump(momentIndex(f)) }
+                        }
+                    }
+                }
+                if (selected != null) {
+                    FindingPanel(selected, Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp).fillMaxWidth().height(236.dp))
+                } else {
+                    Spacer(Modifier.height(10.dp))
+                }
             }
         }
     }
@@ -300,20 +347,52 @@ fun ReviewScreen(
     }
 }
 
-/** The video fitted in its pane, with the overlay. */
+/**
+ * The video in its pane, with the overlay and the tapped finding drawn on it. Starts zoomed to the
+ * swing (body and clubhead path) so the drawings are readable; pinch or double-tap to zoom out.
+ */
 @Composable
 private fun VideoPane(
     player: SwingPlayer, d: ReviewData, idx: Int,
     showTrace: Boolean, live: Boolean, showPlane: Boolean, showBody: Boolean,
+    finding: Finding?, marks: MeasureMarks?,
     onTap: () -> Unit, modifier: Modifier,
 ) {
-    BoxWithConstraints(modifier.clipToBounds().pointerInput(Unit) { detectTapGestures { onTap() } }, contentAlignment = Alignment.Center) {
+    val box = remember(d) { d.swingBox() }
+    var zoom by remember(d) { mutableFloatStateOf(-1f) } // -1 = zoomed to the swing
+    BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val a = d.aspect
         val wide = maxWidth / maxHeight > a
         val (vw, vh) = if (!wide) maxWidth to maxWidth / a else maxHeight * a to maxHeight
-        Box(Modifier.requiredSize(vw, vh)) {
-            PlayerSurface(player, Modifier.fillMaxSize())
-            VideoOverlay(d, idx, showTrace, live, showPlane, showBody, Modifier.fillMaxSize())
+        // Zoom that fits the swing box in the pane.
+        val zSwing = minOf(maxWidth / (vw * box.width), maxHeight / (vh * box.height)).coerceIn(1f, 3f)
+        val z = if (zoom < 0f) zSwing else zoom
+        val f = if (zSwing > 1.001f) ((z - 1f) / (zSwing - 1f)).coerceIn(0f, 1f) else 0f
+        val cx = 0.5f + (box.center.x - 0.5f) * f
+        val cy = 0.5f + (box.center.y - 0.5f) * f
+        val sw = vw * z; val sh = vh * z
+        // Keep the pane covered where the zoomed picture is bigger than it.
+        val maxDx = ((sw - maxWidth) / 2).coerceAtLeast(0.dp)
+        val maxDy = ((sh - maxHeight) / 2).coerceAtLeast(0.dp)
+        val dx = (sw * (0.5f - cx)).coerceIn(-maxDx, maxDx)
+        val dy = (sh * (0.5f - cy)).coerceIn(-maxDy, maxDy)
+        val density = LocalDensity.current
+        val view = with(density) {
+            val left = (sw - maxWidth) / 2 - dx
+            val top = (sh - maxHeight) / 2 - dy
+            Rect(left.toPx(), top.toPx(), (left + maxWidth).toPx(), (top + maxHeight).toPx())
+        }
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(d) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { zoom = if (z > 1.05f) 1f else -1f }) }
+                .pointerInput(d, zSwing) { detectTransformGestures { _, _, g, _ -> zoom = ((if (zoom < 0f) zSwing else zoom) * g).coerceIn(1f, zSwing * 1.5f) } },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.requiredSize(sw, sh).offset(dx, dy)) {
+                PlayerSurface(player, Modifier.fillMaxSize())
+                VideoOverlay(d, idx, showTrace && finding == null, live, showPlane && finding == null, showBody, Modifier.fillMaxSize())
+                if (finding != null) FindingOverlay(d, finding, marks, view, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -390,21 +469,21 @@ private fun Timeline(d: ReviewData, idx: Int, list: List<Measurement>?, modifier
     val down = list?.firstOrNull { it.key == "downswingS" }?.value ?: d.secs(d.iTop, d.iImpact)
     val ratio = list?.firstOrNull { it.key == "tempoRatio" }?.value ?: (back / down)
     val events = listOf(d.iStart, d.iTop, d.iImpact, d.iFinish)
-    Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
+    Column(modifier) {
         Canvas(
-            Modifier.fillMaxWidth().height(50.dp)
-                .pointerInput(d) { detectTapGestures { onSeek(seekIndex(d, events, it.x, size.width.toFloat(), 14.dp.toPx())) } }
+            Modifier.fillMaxWidth().height(44.dp)
+                .pointerInput(d) { detectTapGestures { onSeek(seekIndex(d, events, it.x, size.width.toFloat(), 10.dp.toPx())) } }
                 .pointerInput(d) {
                     detectHorizontalDragGestures { change, _ ->
                         change.consume()
-                        onSeek(seekIndex(d, events, change.position.x, size.width.toFloat(), 14.dp.toPx()))
+                        onSeek(seekIndex(d, events, change.position.x, size.width.toFloat(), 10.dp.toPx()))
                     }
                 },
         ) {
-            val pad = 14.dp.toPx()
+            val pad = 10.dp.toPx()
             val span = (d.realUs[d.n - 1] - d.realUs[0]).coerceAtLeast(1).toFloat()
             fun x(k: Int) = pad + (d.realUs[k] - d.realUs[0]) / span * (size.width - 2 * pad)
-            val railY = 34.dp.toPx()
+            val railY = 30.dp.toPx()
             val th = 4.dp.toPx()
             drawRoundRect(Pal.rail, Offset(pad, railY - th / 2), Size(size.width - 2 * pad, th), CornerRadius(th / 2))
             val x0 = x(d.iStart); val x1 = x(d.iFinish)
@@ -419,7 +498,7 @@ private fun Timeline(d: ReviewData, idx: Int, list: List<Measurement>?, modifier
             val paint = android.graphics.Paint().apply {
                 textSize = 11.sp.toPx(); isAntiAlias = true; isFakeBoldText = true; textAlign = android.graphics.Paint.Align.CENTER
             }
-            val ty = 16.dp.toPx()
+            val ty = 13.dp.toPx()
             val c = drawContext.canvas.nativeCanvas
             paint.color = Pal.green.toArgb()
             c.drawText(String.format(Locale.US, "%.2f s", back), (x(d.iStart) + x(d.iTop)) / 2, ty, paint)
@@ -427,15 +506,10 @@ private fun Timeline(d: ReviewData, idx: Int, list: List<Measurement>?, modifier
             val downX = ((x(d.iTop) + x(d.iImpact)) / 2).coerceAtLeast(x(d.iTop) + 6.dp.toPx())
             c.drawText(String.format(Locale.US, "%.2f s", down), downX + 10.dp.toPx(), ty, paint)
             paint.color = Pal.muted.toArgb(); paint.textAlign = android.graphics.Paint.Align.LEFT
-            c.drawText(String.format(Locale.US, "%.1f : 1", ratio), (x(d.iFinish) + 8.dp.toPx()).coerceAtMost(size.width - 44.dp.toPx()), ty, paint)
+            c.drawText(String.format(Locale.US, "%.1f : 1", ratio), (x(d.iFinish) + 6.dp.toPx()).coerceAtMost(size.width - 40.dp.toPx()), ty, paint)
             val tx = x(idx)
             drawCircle(Color.Black.copy(alpha = 0.35f), 9.dp.toPx(), Offset(tx, railY + 1.dp.toPx()))
             drawCircle(Color.White, 8.dp.toPx(), Offset(tx, railY))
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-            Text(String.format(Locale.US, "%.2f s", d.secs(0, idx)), color = Pal.soft, fontSize = 11.sp)
-            Text("Frame ${idx + 1} of ${d.n}", color = Pal.muted, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            Text(String.format(Locale.US, "%.2f s", d.secs(0, d.n - 1)), color = Pal.muted, fontSize = 11.sp)
         }
     }
 }
@@ -446,100 +520,6 @@ private fun seekIndex(d: ReviewData, events: List<Int>, x: Float, width: Float, 
     val t = d.realUs[0] + ((d.realUs[d.n - 1] - d.realUs[0]) * f).toLong()
     events.firstOrNull { abs(d.realUs[it] - t) <= 30_000 }?.let { return it }
     return d.indexAtReal(t)
-}
-
-private class Card(val key: String, val title: String, val jumpTo: (ReviewData) -> Int, val plane: Boolean = false)
-
-private val CARDS = listOf(
-    Card("tempoRatio", "Tempo", { it.iStart }),
-    Card("backswingS", "Backswing", { it.iTop }),
-    Card("downswingS", "Downswing", { it.iImpact }),
-    Card("clubPath", "Club path", { it.iImpact }),
-    Card("clubPlaneAngle", "Shaft plane", { it.iStart }, plane = true),
-    Card("overTheTop", "Over the top", { d -> handsAtHipComingDown(d) }, plane = true),
-    Card("spineTiltAddress", "Spine tilt", { it.iStart }),
-    Card("earlyExtension", "Hips toward ball", { it.iImpact }),
-)
-
-private fun handsAtHipComingDown(d: ReviewData): Int {
-    for (k in d.iTop..d.iImpact) {
-        val p = d.poses[k] ?: continue
-        if (hands2D(p).y >= (p.y[23] + p.y[24]) / 2) return k
-    }
-    return (d.iTop + d.iImpact) / 2
-}
-
-private fun valueText(m: Measurement): Pair<String, String> = when (m.key) {
-    "tempoRatio" -> String.format(Locale.US, "%.1f", m.value) to ":1"
-    "clubPath" -> String.format(Locale.US, "%.1f°", abs(m.value)) to if (m.value >= 0) "in-out" else "out-in"
-    else -> when (m.unit) {
-        "s" -> String.format(Locale.US, "%.2f", m.value) to "s"
-        "deg" -> String.format(Locale.US, "%.0f°", m.value) to ""
-        else -> String.format(Locale.US, "%.0f", m.value) to m.unit
-    }
-}
-
-@Composable
-private fun MetricCards(d: ReviewData, list: List<Measurement>?, club: Club, vm: ScrubberViewModel, modifier: Modifier, onJump: (Int, Boolean) -> Unit) {
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (list == null) {
-            Text("Measuring...", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
-        }
-        list?.let { ms ->
-            CARDS.forEach { card ->
-                val m = ms.firstOrNull { it.key == card.key } ?: return@forEach
-                val range = ProRanges.forKey(m.key, club) ?: vm.referenceSet?.range(club, m.key)
-                MetricCard(card.title, m, range) { onJump(card.jumpTo(d).coerceIn(0, d.n - 1), card.plane) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MetricCard(title: String, m: Measurement, range: ProRange?, onClick: () -> Unit) {
-    val (value, unit) = valueText(m)
-    val dp = if (m.unit == "s") 100.0 else 10.0
-    val shown = Math.round(m.value * dp) / dp
-    val (status, statusColor) = when {
-        m.confidence == Confidence.LOW -> "Low confidence" to Pal.amber
-        range == null -> "Your number" to Pal.muted
-        shown < range.low -> "Below pro range" to Pal.amber
-        shown > range.high -> "Above pro range" to Pal.amber
-        else -> "In pro range" to Pal.green
-    }
-    Column(
-        Modifier.width(150.dp).clip(RoundedCornerShape(16.dp)).background(Pal.panel).border(1.dp, Pal.line, RoundedCornerShape(16.dp))
-            .clickable { onClick() }.padding(12.dp),
-    ) {
-        Text(title, color = Pal.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 2.dp)) {
-            Text(value, color = Pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            if (unit.isNotEmpty()) Text(" $unit", color = Pal.soft, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
-        }
-        if (range != null) {
-            val (lo, hi) = when (m.key) {
-                "tempoRatio" -> 1.5 to 4.5
-                "backswingS" -> 0.5 to 1.0
-                "downswingS" -> 0.15 to 0.45
-                else -> (range.low - (range.high - range.low)) to (range.high + (range.high - range.low))
-            }
-            Canvas(Modifier.fillMaxWidth().height(12.dp).padding(vertical = 3.dp)) {
-                fun x(v: Double) = (((v - lo) / (hi - lo)).coerceIn(0.0, 1.0) * size.width).toFloat()
-                val r = size.height / 2
-                drawRoundRect(Pal.rail, Offset.Zero, size, CornerRadius(r))
-                drawRoundRect(Pal.green.copy(alpha = 0.45f), Offset(x(range.low), 0f), Size(x(range.high) - x(range.low), size.height), CornerRadius(r))
-                drawCircle(Color.White, size.height * 0.85f, Offset(x(m.value), r))
-            }
-        } else {
-            Spacer(Modifier.height(12.dp))
-        }
-        Text(status, color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        val foot = range?.let {
-            fun f(v: Double) = if (m.unit == "s") String.format(Locale.US, "%.2f", v) else String.format(Locale.US, "%.1f", v)
-            "Pros ${f(it.low)} to ${f(it.high)}" + if (it.short.isNotEmpty()) " · ${it.short}" else ""
-        } ?: "No pro range yet"
-        Text(foot, color = Pal.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 /** Keep this swing (brief item 6): pick the club, then Save or Discard. Discarded swings are deleted. */

@@ -460,7 +460,8 @@ is measured (target under 30 s, a guess).
   Kim et al. 2018 (J Sports Sci Med 17:589, 11 KPGA pros, 5-iron, Vicon):
   trunk flexion at address 41.5 deg, but trunk = C7 to the back of the
   pelvis, not shoulder to hip joints as in the app (app reads about 30), so
-  not comparable; their knee table could not be read. Club path: USGA report
+  not comparable; their knee table could not be read. (App now reads 34
+  to 39 after the address frame fix of 2026-12-30.) Club path: USGA report
   R22-01 (launch conditions by skill level) blocked automated reading, and
   auto mode blocked opening it in the built-in browser. MyGolfSpy (tour
   tempo about 3.7 to 3.9 : 1) and Penn State's linear motion pages also
@@ -575,6 +576,41 @@ is measured (target under 30 s, a guess).
   1.1) now shows no tempo.
   adb testing note: an open menu shows as mCurrentFocus "Pop-Up Window";
   it is the app's own only if mFocusedApp is still the app.
+- Findings on the swing screen (2026-12-30, from mockup v2, approved;
+  ui-mockups/findings_v2.html outside the repo). swing/Findings.kt (PC
+  tests in FindingsTest): cards for tempo, over the top, hips toward ball,
+  spine tilt and shaft angle. Range = published pro range (guide ranges,
+  like backswing time, are not used to judge) or, if none, the reference
+  swings' range (5+ golfers). Judged on the shown, rounded number. Status:
+  work on (outside), in range, no pro range (number and what it means
+  only, no fix), low confidence (never judged). Up to 2 "work on" lead,
+  ranked by distance outside / range width; the first opens by itself.
+  Each has why it matters and one fix (common coaching drills, marked as
+  untested by the app); fixes only for the side outside the range.
+  Measurements.measureWithMarks also returns where each number was
+  measured (ball, hands, clubhead at hip height both ways, hips and
+  shoulders at address and impact) and a confidence reason per number.
+  Tapping a card jumps the film to that moment, pauses, draws the finding
+  (ui/review/FindingOverlay.kt) and opens the panel: recommendation first,
+  then range bar and source, why, confidence and reason. Film starts zoomed
+  to the swing (body and clubhead path); double-tap or pinch to zoom out.
+  Key moments row removed; play bar is one row with a speed chip.
+  Phone (short clip, 2026-12-30): all 5 cards jump to the right moment
+  (tempo Top +0.72 s, over the top coming down +0.94, hips Impact +0.98,
+  spine and shaft Address), panels read right, a second tap closes, play
+  and All numbers work, no crashes. User looked at every card's drawing
+  on the phone: "Looks right" (2026-12-30).
+  Address frame fix (found in this test): spine tilt, knee bend, tilt
+  change and hips toward ball were read on the swing finder's address,
+  when the hands start moving: 180 to 320 ms after the clubhead starts
+  back, already in the takeaway (checked on frames: at that frame the club
+  is at hip height and the shoulders have turned). Now read where the
+  clubhead starts back (hands' address if the clubhead was not seen).
+  8 range swings: spine tilt 29 to 34 -> 34 to 39 deg (frames 137 ms
+  before the start agree), knee bend +1 to +3, tilt change -0.5..-4.8 ->
+  -4.5..-11.2, hips toward ball -0.3..-6.9 -> +1.9..+7.9 % torso; club
+  plane numbers moved under 2 (torso length). Short clip: spine 37.1,
+  hips +7.95, tilt change -9.2.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),

@@ -128,6 +128,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         selectedSwing = -1
         decisions = emptyMap()
         measurements = emptyMap()
+        marks = emptyMap()
         pendingDirs.clear()
         labelStore = null
         labels = emptyMap()
@@ -197,6 +198,8 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     var savedCount by mutableIntStateOf(SwingStore.savedCount(app))
         private set
     var measurements by mutableStateOf<Map<Swing, List<Measurement>>>(emptyMap())
+    /** Where each swing's numbers were measured on the picture, for drawing the findings. */
+    var marks by mutableStateOf<Map<Swing, io.github.mcmahobt.golfswing.swing.MeasureMarks>>(emptyMap())
         private set
     /** Ranges from the user's own reference swings (strong players filmed with consent). */
     var referenceSet by mutableStateOf<ReferenceSet?>(null)
@@ -227,8 +230,10 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             for (s in list) {
                 val t0 = SystemClock.elapsedRealtime()
-                val m = s.events?.let { Measurements.measure(poses.poses, info.realTimesUs, w, h, it) }.orEmpty()
+                val mm = s.events?.let { Measurements.measureWithMarks(poses.poses, info.realTimesUs, w, h, it) }
+                val m = mm?.first.orEmpty()
                 measurements = measurements + (s to m)
+                mm?.second?.let { marks = marks + (s to it) }
                 m.forEach {
                     Log.i(TAG, String.format(Locale.US, "Measure %s = %.2f %s (%s)", it.key, it.value, it.unit, it.confidence))
                 }
