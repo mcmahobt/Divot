@@ -35,7 +35,11 @@ object SwingFinder {
     private const val FINISH_MIN = 0.5f
     private const val ADDRESS_MAX = 0.4f
     private const val ADDRESS_BAND = 0.15f
-    private const val MIN_DROP = 1.0f
+    // Top to impact. Was 1.0: the user's irons drop about 1.45, but a course golfer's driver
+    // dropped only 0.9 to 1.0 (shorter backswing; 2026-12-30).
+    private const val MIN_DROP = 0.75f
+    // Hands rising this far above the lowest point so far end the downswing (the follow-through).
+    private const val RISE_AFTER_IMPACT = 0.3f
     // Downswing speed needed, torso lengths per second (a slow arm lowering is about 1).
     private const val MIN_DROP_SPEED = 3.5f
     private const val SETTLED_SPEED = 1.5f
@@ -63,8 +67,7 @@ object SwingFinder {
             val hipY = (p.y[23] + p.y[24]) / 2 * h
             val torso = hypot(shX - hipX, shY - hipY)
             if (torso < 1f) continue
-            val wristY = (p.y[15] + p.y[16]) / 2 * h
-            raw[i] = (hipY - wristY) / torso
+            raw[i] = (hipY - handsY(p) * h) / torso
             trust[i] = minOf(
                 maxOf(p.visibility[15], p.visibility[16]),
                 (p.visibility[11] + p.visibility[12] + p.visibility[23] + p.visibility[24]) / 4,
@@ -89,7 +92,19 @@ object SwingFinder {
         return Signal(smooth, speed, trust)
     }
 
-    fun find(poses: Array<PoseFrame?>, timesUs: LongArray, w: Float, h: Float): List<Swing> {
+    /**
+     * Height of the hands in the picture (0..1): the two wrists weighted by how sure the model is
+     * of each (squared). Down the line, one wrist is often hidden behind the head or body at the
+     * top, and the model then puts it at the chest; a plain average read a driver's top as 0.65
+     * torso lengths instead of about 1.0 (course clips, 2026-12-30).
+     */
+    fun handsY(p: PoseFrame): Float {
+        val a = p.visibility[15].coerceIn(0.02f, 1f).let { it * it }
+        val b = p.visibility[16].coerceIn(0.02f, 1f).let { it * it }
+        return (p.y[15] * a + p.y[16] * b) / (a + b)
+    }
+
+    fun find(poses: Array<PoseFrame?>, timesUs: LongArray, w: Float, h: Float, why: MutableList<String>? = null): List<Swing> {
         val n = poses.size
         if (n < 5) return emptyList()
         val sig = signal(poses, timesUs, w, h)
@@ -98,7 +113,7 @@ object SwingFinder {
         var i = 0
         while (i < n) {
             if (s[i] >= TOP_MIN && isPeak(s, timesUs, i)) {
-                val found = tryTop(sig, timesUs, i)
+                val found = tryTop(sig, timesUs, i, why)
                 if (found != null) {
                     swings += found
                     i = found.events!!.finish + 1
@@ -110,19 +125,25 @@ object SwingFinder {
         return swings
     }
 
-    private fun tryTop(sig: Signal, t: LongArray, top: Int): Swing? {
+    private fun tryTop(sig: Signal, t: LongArray, top: Int, why: MutableList<String>? = null): Swing? {
         val s = sig.height
+        fun no(r: String): Swing? { why?.add(String.format(Locale.US, "top %.2f s (%.2f): %s", t[top] / 1e6, s[top], r)); return null }
         val n = s.size
-        // Impact: lowest hands soon after the top.
+        // Impact: the bottom of the first drop after the top (lowest hands until they clearly rise
+        // again). Not simply the lowest within the window: a golfer who stops the follow-through
+        // early and lets the club down can go lower later (5-iron swing, 2026-12-30).
         var impact = -1
         var j = top + 1
         while (j < n && t[j] - t[top] <= DOWNSWING_MAX_US) {
+            if (impact >= 0 && s[impact] <= IMPACT_MAX && s[j] > s[impact] + RISE_AFTER_IMPACT) break
             if (impact < 0 || s[j] < s[impact]) impact = j
             j++
         }
-        if (impact < 0 || s[impact] > IMPACT_MAX || s[top] - s[impact] < MIN_DROP) return null
+        if (impact < 0) return no("no frames after the top")
+        if (s[impact] > IMPACT_MAX) return no(String.format(Locale.US, "lowest hands after it %.2f, above %.2f", s[impact], IMPACT_MAX))
+        if (s[top] - s[impact] < MIN_DROP) return no(String.format(Locale.US, "drop %.2f, under %.2f", s[top] - s[impact], MIN_DROP))
         val fastest = (top..impact).minOf { sig.speed[it] }
-        if (-fastest < MIN_DROP_SPEED) return null
+        if (-fastest < MIN_DROP_SPEED) return no(String.format(Locale.US, "fastest drop %.1f/s, under %.1f", -fastest, MIN_DROP_SPEED))
 
         // Finish: highest hands after impact.
         var finish = -1
@@ -131,7 +152,7 @@ object SwingFinder {
             if (finish < 0 || s[j] > s[finish]) finish = j
             j++
         }
-        if (finish < 0 || s[finish] < FINISH_MIN) return null
+        if (finish < 0 || s[finish] < FINISH_MIN) return no(String.format(Locale.US, "finish %.2f, under %.2f", if (finish < 0) Float.NaN else s[finish], FINISH_MIN))
 
         // Address: last low-hands frame before the top, ideally after a settled moment.
         var address = -1
@@ -140,7 +161,7 @@ object SwingFinder {
             if (s[j] < ADDRESS_MAX) { address = j; break }
             j--
         }
-        if (address < 0) return null
+        if (address < 0) return no(String.format(Locale.US, "no hands under %.2f in the %.1f s before", ADDRESS_MAX, BACKSWING_MAX_US / 1e6))
         // That frame is where the takeaway is already under way. Step back to the
         // last frame where the hands were still near their lowest (true address).
         var low = address

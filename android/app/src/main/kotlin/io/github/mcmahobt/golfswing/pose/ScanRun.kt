@@ -51,6 +51,26 @@ data class ScanProgress(
  * pose. Thresholds and window sizes are first guesses.
  */
 object ScanRun {
+    /**
+     * Debug builds only: writes the tracked body for [idxs] to cache/debug_scan_<name>.json (picture
+     * x, y and visibility per landmark, real times), so the swing finder can be checked on the PC.
+     */
+    private fun debugDump(context: Context, name: String, idxs: List<Int>, poses: List<PoseFrame?>, info: VideoInfo) {
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        runCatching {
+            fun FloatArray.js() = org.json.JSONArray().also { a -> forEach { a.put(Math.round(it * 1e4) / 1e4) } }
+            val frames = org.json.JSONArray()
+            for ((k, i) in idxs.withIndex()) {
+                val f = org.json.JSONObject().put("i", i).put("tUs", info.realTimesUs[i])
+                poses.getOrNull(k)?.let { p -> f.put("x", p.x.js()).put("y", p.y.js()).put("v", p.visibility.js()) }
+                frames.put(f)
+            }
+            val (fw, fh) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
+            val j = org.json.JSONObject().put("w", fw).put("h", fh).put("frames", frames)
+            java.io.File(context.cacheDir, "debug_scan_$name.json").writeText(j.toString())
+        }.onFailure { Log.w(TAG, "Debug dump failed", it) }
+    }
+
     private const val TAG = "SwingTiming"
     /** Clips longer than this (real time) and with this many frames get the scan. */
     private const val SCAN_MIN_REAL_US = 20_000_000L
@@ -121,6 +141,7 @@ object ScanRun {
         onProgress: (ScanProgress) -> Unit,
     ): TrackResult {
         val start = SystemClock.elapsedRealtime()
+        context.cacheDir.listFiles { f -> f.name.startsWith("debug_scan_") }?.forEach { it.delete() }
         // Progress as a share of the expected cost; it never goes backwards.
         var shown = 0f
         fun share(doneMs: Double, totalMs: Double): Float {
@@ -240,6 +261,7 @@ object ScanRun {
                     if (checked % 8 == 0) onProgress(p2())
                 }.also { decodeMs += it.first; poseMs += it.second }
                 val times = LongArray(idxs.size) { info.realTimesUs[idxs[it]] }
+                debugDump(context, "pass2_${w.first}", idxs, sparse.toList(), info)
                 SwingFinder.find(sparse, times, fw, fh).forEach { s ->
                     val e = s.events ?: return@forEach
                     val a = indexAtRealTime(info, times[e.address] - FULL_BEFORE_US)
@@ -293,6 +315,7 @@ object ScanRun {
                 club.close()
             }
             val clubMs = clubBusy.get()
+            for (w in merged) debugDump(context, "pass3_${w.first}", w.toList(), w.map { poses[it] }, info)
             Log.i(TAG, String.format(Locale.US, "Pass 3: %.1f s; clubhead model busy %.1f s alongside, waited %.1f s for it at the end",
                 (SystemClock.elapsedRealtime() - t3) / 1000.0, clubMs / 1000.0, clubWait.get() / 1000.0))
             Log.i(TAG, String.format(Locale.US, "Clubhead: %d frames in %.1f s (%.1f ms/frame), visible in %d",

@@ -52,7 +52,8 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
         body = LiveBodyCheck(context, view, rec.sensorOrientation, rec::nowUs).also { it.start() }
         listener = ImpactListener(context, boot) { t, peak, ratio -> scope.launch { onImpact(t, peak, ratio) } }.also { it.start() }
         status = "Listening. Swing when ready."
-        Log.i(TAG, "Hands-free started: ${option.label}, clock=${if (boot) "boot" else "monotonic"}")
+        LiveBodyCheck.logFile = java.io.File(context.getExternalFilesDir(null), "handsfree_log.txt")
+        LiveBodyCheck.note("Hands-free started: ${option.label}, clock=${if (boot) "boot" else "monotonic"}")
     }
 
     @Volatile private var stopped = false
@@ -71,7 +72,7 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
         try {
             status = "Heard a hit. Saving..."
             val lagMs = (rec.nowUs() - tUs) / 1000
-            Log.i(TAG, String.format(Locale.US, "Impact sound: peak %.2f, %.1fx, heard %d ms late", peak, ratio, lagMs))
+            LiveBodyCheck.note(String.format(Locale.US, "Impact sound: peak %.2f, %.1fx, heard %d ms late", peak, ratio, lagMs))
             // Wait for the follow-through to be filmed.
             var waited = 0
             while (rec.latestPtsUs < tUs + AFTER_US && waited < 4000) { delay(50); waited += 50 }
@@ -79,7 +80,7 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
             // Brief: save only when body motion confirms the swing.
             if (confirmed != true && !keepUnconfirmed) {
                 val why = if (confirmed == false) "saw no swing" else "could not see the body"
-                Log.i(TAG, "Impact ignored: $why")
+                LiveBodyCheck.note("Impact ignored: $why")
                 status = "Heard a sound but $why. Ignored."
                 return
             }
@@ -89,7 +90,7 @@ class HandsFreeSession(private val context: Context, private val scope: Coroutin
             val frames = withContext(Dispatchers.IO) { rec.save(tUs - BEFORE_US, tUs + AFTER_US, out) }
             val note = when (confirmed) { true -> "swing seen"; false -> "no swing seen"; null -> "body not checked" }
             captures = captures + Capture(out, "${SimpleDateFormat("h:mm:ss", Locale.US).format(Date())} ($note)", confirmed)
-            Log.i(TAG, "Captured ${out.name}: $frames frames, ${out.length() / 1024} KB, $note")
+            LiveBodyCheck.note("Captured ${out.name}: $frames frames, ${out.length() / 1024} KB, $note")
             status = "Saved swing ${captures.size} ($note). Listening."
         } catch (e: Exception) {
             Log.e(TAG, "Capture failed", e)

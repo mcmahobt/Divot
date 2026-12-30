@@ -23,6 +23,13 @@ players; meanwhile, opening saved swings.
       body in 67 of 67 downswing frames, joints on the body by eye)
 - [x] Swing moments (address, top, impact, finish) checked by eye on frames
       (one swing so far)
+- [~] Other golfers (course, 2026-12-30, 3 driver clips, golfer about 30% of
+      the picture): first clip's swing was missed (hidden wrist at the top,
+      drop limit too strict); fixed. On the phone all 3 clips now give 1
+      swing at the right moments (checked on frames); your 21 saved range
+      swings still found on the PC. Tempo only reliable on clip 1 (clubhead
+      not seen still on 2 and 3). Long range clips re-run: same swings as
+      before (7-iron 5, 5-iron 6), no practice swings added
 - [x] Manual "mark swing here"
 - [x] Save/Discard with club choice, "Discard all the rest", Discard deletes
 - [x] Rough 3D view that turns around the golfer
@@ -45,8 +52,11 @@ swings list, delete original.
 - [x] Phone's real camera limits for other apps (240 fps at 1080p works)
 - [x] 240 fps rolling buffer, saves seconds before and after impact
 - [x] Impact sound trigger (tested with claps)
-- [ ] Body check confirms a real swing (never tested with a real swing)
-- [ ] You: one range test with real swings using the Record button
+- [ ] Body check confirms a real swing. Course test 2026-12-30: heard the
+      tee shot but saved nothing (log lost). Likely cause found and fixed
+      (one hidden wrist pulled the hands low at the top); now keeps its own
+      log file on the phone. Not yet re-tested
+- [ ] You: one range or course test with real swings using the Record button
 
 ## Step 3. 3D cleanup and scaled body
 - [x] Smoothing, fixed limb lengths, hands on the grip, feet planted

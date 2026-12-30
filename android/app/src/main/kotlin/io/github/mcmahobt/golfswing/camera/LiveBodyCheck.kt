@@ -57,10 +57,10 @@ class LiveBodyCheck(
     fun confirms(impactUs: Long): Boolean? {
         val pts = synchronized(history) { history.filter { it.tUs in (impactUs - 2_500_000)..(impactUs + 400_000) } }
         val seen = pts.filter { !it.height.isNaN() }
-        if (seen.size < 5) return null
+        if (seen.size < 5) { note("Body check: body seen in only ${seen.size} of ${pts.size} copies around the sound"); return null }
         val high = seen.filter { it.tUs < impactUs }.maxOfOrNull { it.height } ?: return false
         val low = seen.filter { it.tUs in (impactUs - 300_000)..(impactUs + 400_000) }.minOfOrNull { it.height } ?: return null
-        Log.i(TAG, String.format("Body check: hands high %.2f before, low %.2f near impact, %d samples", high, low, seen.size))
+        note(String.format(java.util.Locale.US, "Body check: hands high %.2f before, low %.2f near impact, %d samples", high, low, seen.size))
         return high >= 0.7f && low <= 0.5f
     }
 
@@ -78,8 +78,7 @@ class LiveBodyCheck(
         ticks++
         if (h != null) found++
         if (ticks % 30 == 0) {
-            Log.i(
-                TAG,
+            note(
                 "Body check last 30 frames: copied $copied, body found $found, upright=${rotate}, " +
                     "brightness ${"%.0f".format(brightness)}, hands ${"%.2f".format(lastHeight)}",
             )
@@ -120,7 +119,8 @@ class LiveBodyCheck(
         val hipX = (p.x[23] + p.x[24]) / 2 * w; val hipY = (p.y[23] + p.y[24]) / 2 * h
         val torso = hypot(shX - hipX, shY - hipY)
         if (torso < 1f) return null
-        return (hipY - (p.y[15] + p.y[16]) / 2 * h) / torso
+        // Wrists weighted by visibility, as in the swing finder (one is often hidden at the top).
+        return (hipY - io.github.mcmahobt.golfswing.swing.SwingFinder.handsY(p) * h) / torso
     }
 
     private var ticks = 0
@@ -142,5 +142,23 @@ class LiveBodyCheck(
     private val copyThread = HandlerThread("copy").apply { start() }
     private val handler2 = Handler(copyThread.looper)
 
-    companion object { const val TAG = "SwingTiming" }
+    companion object {
+        const val TAG = "SwingTiming"
+
+        /**
+         * Logs [line] and keeps it in files/handsfree_log.txt (last ~200 KB), so a session on the
+         * course can be checked later even after the phone restarts and logcat is gone.
+         */
+        @Volatile var logFile: java.io.File? = null
+        fun note(line: String) {
+            Log.i(TAG, line)
+            val f = logFile ?: return
+            runCatching {
+                synchronized(this) {
+                    if (f.length() > 200_000) f.writeText(f.readLines().takeLast(800).joinToString("\n", postfix = "\n"))
+                    f.appendText(java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS ", java.util.Locale.US).format(java.util.Date()) + line + "\n")
+                }
+            }
+        }
+    }
 }

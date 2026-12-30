@@ -611,6 +611,42 @@ is measured (target under 30 s, a guess).
   -4.5..-11.2, hips toward ball -0.3..-6.9 -> +1.9..+7.9 % torso; club
   plane numbers moved under 2 (torso length). Short clip: spine 37.1,
   hips +7.95, tilt change -9.2.
+- Course test (2026-12-30, user): hands-free heard a tee shot but kept no
+  clip; three people's driver swings in Samsung Slow motion (phone DCIM/
+  Camera 20261230_112432, _112512, _114423; 5.7, 10.0 and 6.0 s real, one
+  swing each, golfer about 30% of the picture height vs about 50% at the
+  range, long waggles, held finishes) were not found right. Hands-free:
+  saved nothing, logcat lost (phone restarted). First clip: "No swing
+  found". Cause (checked on frames with the phone's tracking): at the top
+  one wrist is hidden behind the head and the model puts it at the chest;
+  the average of the wrists read the top as 0.62 to 0.79 torso lengths (true
+  about 1.0), so it failed TOP_MIN 0.8 and MIN_DROP 1.0. Fixes
+  (swing/SwingFinder.kt): hands = wrists weighted by visibility squared
+  (SwingFinder.handsY, also used by the hands-free body check); MIN_DROP
+  0.75 (user's irons drop about 1.45, this driver 0.9 to 1.0); impact = the
+  bottom of the first drop (stops when the hands rise 0.3 above the lowest
+  so far), not the lowest within 0.7 s. find() can list why each possible
+  top was rejected. PC check (app/src/test SwingFinderCheck, set
+  SWINGFIND_INPUT to a folder of debug_scan_*.json or swing.json files):
+  first course clip now 1 swing at 30 fps and full rate (address 2.45, top
+  2.89, impact 3.13 s, matches the frames); all 21 saved range swings still
+  1 each at the same moments (5-iron swing 3, the doubtful one, kept).
+  Debug builds now write cache/debug_scan_pass2_<first>.json and
+  pass3_<first>.json (tracked body per frame) for this check. Hands-free
+  now also writes files/handsfree_log.txt (last ~200 KB).
+  Phone, new build: all 3 course clips 1 swing each (ready in 22 to 30 s).
+  By eye on frames with the phone's tracking: clip 2 top 7.20, impact 7.49
+  (head at the ball), finish 8.20 s; clip 3 top 3.04, impact 3.39 s. Tempo:
+  clip 1 2.4:1 HIGH (clubhead timed); clips 2 and 3 1.3 and 1.4:1 LOW (the
+  clubhead was not seen sitting still before the takeaway, so timed from
+  the hands, which reads short; long waggle on clip 2). Clubhead model was
+  trained on the user's irons at one range only. Long range clips re-run
+  on the phone: 7-iron the same 5 swings at the same moments (10
+  candidates, 5 skipped), 143 s; 5-iron the same 6 as before (13
+  candidates, 7 skipped), 215 s. So the looser drop limit added no
+  practice swings there. Not yet done: hands-free re-test with real swings.
+  adb note: the phone dropped off Wi-Fi debugging several times this day;
+  `adb mdns services` then shows the new port once it is back on.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),
