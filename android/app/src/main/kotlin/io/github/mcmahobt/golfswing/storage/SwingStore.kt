@@ -206,6 +206,21 @@ object SwingStore {
     }
 
     /** Deletes a pending swing. Returns true only if nothing is left on disk. */
+    /**
+     * Where the swing's trimmed clip starts in the original file's time (us), read from the top of
+     * swing.json without parsing the frames. Null if the folder has no such record.
+     */
+    fun clipStartUs(dir: File): Long? = runCatching {
+        android.util.JsonReader(File(dir, "swing.json").bufferedReader()).use { r ->
+            r.beginObject()
+            var found: Long? = null
+            while (found == null && r.hasNext()) {
+                if (r.nextName() == "clipStartUs") found = r.nextLong() else r.skipValue()
+            }
+            found
+        }
+    }.getOrNull()
+
     fun discard(pendingDir: File): Boolean {
         pendingDir.deleteRecursively()
         return !pendingDir.exists()

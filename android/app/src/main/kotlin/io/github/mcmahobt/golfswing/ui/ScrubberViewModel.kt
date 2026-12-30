@@ -130,6 +130,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         measurements = emptyMap()
         marks = emptyMap()
         pendingDirs.clear()
+        savedDirs.clear()
         labelStore = null
         labels = emptyMap()
         labelHistory.clear()
@@ -207,6 +208,10 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
     /** Last reference golfer entered, to fill the form for their next swing. */
     var lastReference by mutableStateOf<ReferenceInfo?>(null)
     private val pendingDirs = HashMap<Swing, File>()
+    private val savedDirs = HashMap<Swing, File>()
+
+    /** The swing's own folder (trimmed clip and data), while it is pending or after saving. */
+    fun swingDir(s: Swing): File? = pendingDirs[s] ?: savedDirs[s]
     private var swingNumber = 0
 
     init {
@@ -284,6 +289,7 @@ class ScrubberViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val target = withContext(Dispatchers.IO) { runCatching { SwingStore.save(getApplication(), dir, chosen, reference, filmed) } }
             target.onSuccess { t ->
+                savedDirs[s] = t
                 decisions = decisions + (s to Decision.Saved(chosen, reference))
                 savedCount = withContext(Dispatchers.IO) { SwingStore.savedCount(getApplication()) }
                 refreshSaved()

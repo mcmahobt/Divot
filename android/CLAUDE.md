@@ -647,6 +647,18 @@ is measured (target under 30 s, a guess).
   practice swings there. Not yet done: hands-free re-test with real swings.
   adb note: the phone dropped off Wi-Fi debugging several times this day;
   `adb mdns services` then shows the new port once it is back on.
+- Review film fallback (2026-12-30): the review plays the opened clip
+  itself, so when that file was gone (a test script deleted its copy) the
+  user saw the tracking on a blank stage. Now (ui/review/ReviewData.kt
+  FilmSource) each swing checks the original can be read; if not, it plays
+  the swing's trimmed clip.mp4 (pending or saved folder) with times shifted
+  by clipStartUs from swing.json, and the film says "Original video not
+  found: playing the swing's own copy" (or that the film is missing).
+  PC: a 5-iron trimmed clip's frames sit exactly at source time minus
+  clipStartUs (video starts at 0, audio 0.13 s later). Phone (short clip,
+  original deleted before review): note shown, frame steps and play to the
+  finish worked, player prepared with no errors. A non-zero offset was only
+  checked on the PC.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),

@@ -20,8 +20,10 @@ import io.github.mcmahobt.golfswing.club.ClubTrack
 import io.github.mcmahobt.golfswing.club.TrackedClub
 import io.github.mcmahobt.golfswing.pose.PoseFrame
 import io.github.mcmahobt.golfswing.swing.Measurement
+import io.github.mcmahobt.golfswing.storage.SwingStore
 import io.github.mcmahobt.golfswing.swing.Swing
 import io.github.mcmahobt.golfswing.video.VideoInfo
+import java.io.File
 import java.util.Locale
 
 /**
@@ -126,6 +128,37 @@ internal class ReviewData(
 }
 
 /**
+ * Where the review's film comes from: normally the clip that was opened. If that can no longer be
+ * read (deleted or moved), the swing's own trimmed copy, which starts at [offsetUs] of the
+ * original's file time. [trimmed] says which.
+ */
+internal data class FilmSource(val uri: Uri, val offsetUs: Long, val trimmed: Boolean) {
+    /** Player position (ms) for a time in the original file (us). */
+    fun ms(fileUs: Long): Long = ((fileUs - offsetUs).coerceAtLeast(0L) + 500) / 1000
+
+    /** Original file time (us) for a player position (ms). */
+    fun fileUs(ms: Long): Long = ms * 1000 + offsetUs
+
+    companion object {
+        fun pick(context: Context, original: Uri, swingDir: File?): FilmSource {
+            if (canRead(context, original)) return FilmSource(original, 0L, false)
+            val clip = swingDir?.let { File(it, "clip.mp4") }
+            val start = swingDir?.let { SwingStore.clipStartUs(it) }
+            if (clip != null && clip.length() > 0 && start != null) {
+                Log.i("SwingTiming", "Original clip cannot be read: playing the swing's trimmed copy ${clip.parentFile?.name}, starts at $start us")
+                return FilmSource(Uri.fromFile(clip), start, true)
+            }
+            Log.w("SwingTiming", "Original clip cannot be read and there is no trimmed copy")
+            return FilmSource(original, 0L, false)
+        }
+
+        private fun canRead(context: Context, uri: Uri): Boolean = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+    }
+}
+
+/**
  * Plays the clip for review (Android's MediaPlayer, no sound). Seeks land on exact frames; a new
  * seek waits for the last one to finish, so dragging the timeline does not queue up seeks.
  */
@@ -134,6 +167,9 @@ internal class SwingPlayer(context: Context, uri: Uri) {
     var ready by mutableStateOf(false)
         private set
     var playing by mutableStateOf(false)
+        private set
+    /** The film could not be opened or stopped with an error. */
+    var failed by mutableStateOf(false)
         private set
     private var seeking = false
     private var pending: Long? = null
@@ -149,12 +185,12 @@ internal class SwingPlayer(context: Context, uri: Uri) {
             seeking = false
             pending?.let { p -> pending = null; seekMs(p) }
         }
-        mp.setOnErrorListener { _, what, extra -> Log.e("SwingTiming", "Player error $what/$extra"); true }
+        mp.setOnErrorListener { _, what, extra -> Log.e("SwingTiming", "Player error $what/$extra"); failed = true; true }
         runCatching {
             mp.setDataSource(context, uri)
             mp.setVolume(0f, 0f)
             mp.prepareAsync()
-        }.onFailure { Log.e("SwingTiming", "Player could not open the clip", it) }
+        }.onFailure { failed = true; Log.e("SwingTiming", "Player could not open the clip", it) }
     }
 
     private var surface: Surface? = null
