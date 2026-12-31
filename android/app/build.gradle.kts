@@ -7,6 +7,11 @@ plugins {
 
 android {
     namespace = "io.github.mcmahobt.golfswing"
+    // GitHub test builds pass the PC's debug key file here, so their APKs carry
+    // the same signature as the PC's and install over the app on the phone.
+    System.getenv("DEBUG_KEYSTORE")?.let { path ->
+        signingConfigs.getByName("debug") { storeFile = file(path) }
+    }
     // Compose 1.13 needs Android 37.1 or later to compile against.
     compileSdk {
         version = release(37) {
