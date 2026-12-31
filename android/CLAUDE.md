@@ -672,6 +672,25 @@ is measured (target under 30 s, a guess).
   The clubhead model was wrong on that golfer (club drawn in the sky at
   the top, on the shoe at impact), so trace and club-timed numbers were
   wrong; body skeleton right.
+- Clubhead model v2 (started 2026-12-30): the 3 course driver swings
+  pulled from the phone, auto-marked (automark.py) and checked by eye on
+  whole-width sheets: 154 OK, 13 moved, 17 not visible (club off the left
+  edge of the picture on the takeaway, or behind the head at the top),
+  8 too blurred to tell (just after impact; left out). 1,293 crops in all
+  (1,224 with clubhead). v1 on these course swings: median error 21 to 67
+  crop px (about 100 to 330 px on the picture; golfer about 30% of the
+  picture), vs 1.3 on a range swing.
+  Training (PC, same net and settings as v1, 150 passes, 34 min): test run
+  holding out course clip 3's golfer plus 2 range swings: that golfer
+  median 61.4 -> 2.2 crop px, within 16 px 22% -> 91%; held-out range
+  swings 1.3 and 1.6 (v1 1.3 and 1.5). Final model trained on all 1,293
+  crops (club_v2.onnx, kept in the workspace folder clubmodel_v2, not the
+  repo; club_v1 removed from the APK). Phone, all 3 course clips: traces
+  now follow the club (checked on frames at address, top, impact,
+  finish). Tempo clip 1 2.4 HIGH -> 1.9 LOW (club hidden behind the head
+  at the top, labelled hidden), clip 2 1.3 LOW -> 2.8 HIGH, clip 3 1.4 LOW
+  -> 3.3 HIGH. Long range clips not re-run yet (phone dropped off Wi-Fi
+  debugging mid-run). Still only 4 golfers, one range, one course.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),
