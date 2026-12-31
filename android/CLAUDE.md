@@ -113,7 +113,9 @@ is measured (target under 30 s, a guess).
   versionCode = git commit count (app/build.gradle.kts), so newer commits
   install as updates. Phone: newest release, signed in to GitHub, tap the
   APK (or Obtainium with a token). I cannot see the phone remotely; the
-  user reports what they see.
+  user reports what they see. Build 42 (from GitHub) installed over the
+  PC-built app with adb install -r (version 1 to 42) and kept the saved
+  swing (2026-12-31). Not yet installed through the phone's browser.
 - Logcat tag SwingTiming prints each imported clip's timing report.
 - Before reading the phone's screen (uiautomator) or sending taps over adb,
   check the app is in front (dumpsys window | grep mCurrentFocus): the
@@ -702,8 +704,15 @@ is measured (target under 30 s, a guess).
   now follow the club (checked on frames at address, top, impact,
   finish). Tempo clip 1 2.4 HIGH -> 1.9 LOW (club hidden behind the head
   at the top, labelled hidden), clip 2 1.3 LOW -> 2.8 HIGH, clip 3 1.4 LOW
-  -> 3.3 HIGH. Long range clips not re-run yet (phone dropped off Wi-Fi
-  debugging mid-run). Still only 4 golfers, one range, one course.
+  -> 3.3 HIGH. Long 7-iron range clip on the phone (2026-12-31, build 42):
+  same 5 swings at the same moments, ready in 126 s; tempo 2.8, 2.8, 3.7,
+  3.0, 2.6 (was 2.9, 2.9, 3.0, 2.9, 2.7). Swing 3 changed: v2 sees the
+  club dead still at address (v1 jittered 1 to 2 px a frame), so the "still
+  for 100 ms" start moved from about 210 to 375 ms before the hands' address
+  (backswing 0.74 -> 0.89 s). Checked on frames every 40 ms: the club is
+  on the ball at -360 ms and has moved off it by -280 ms, so v2 is right and
+  v1 was late on this swing. Other range clips not re-run. Still only 4
+  golfers, one range, one course.
 - One unbroken club trace (2026-12-31, user: "just continue the line
   tracing for the club. Don't try to break it up to account for body
   position"). Drawing only (ClubTrack.bridged, ReviewData.line): every hole
