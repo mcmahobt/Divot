@@ -659,6 +659,19 @@ is measured (target under 30 s, a guess).
   original deleted before review): note shown, frame steps and play to the
   finish worked, player prepared with no errors. A non-zero offset was only
   checked on the PC.
+  Same day, user imported course clip 3 through the picker: the film went
+  blank. Android's media service crashed (SIGSEGV in NuPlayer::Renderer::
+  checkPlaybackRateSettingTimeUs, audio drain) while playing the clip's
+  sound track at a set speed; the app then wrongly said "Video file not
+  found". Now the trimmed clip is video only (saved swings no longer keep
+  sound), the review always plays the swing's trimmed copy (the original
+  only until the copy is written), and on MEDIA_ERROR_SERVER_DIED a new
+  player is made (3 times at most) with a matching note. Phone, same clip:
+  played at 1/8x, 1/4x and 1/2x with no player errors or media crash
+  (offset 11.77 s, so the shifted timing works on the phone too).
+  The clubhead model was wrong on that golfer (club drawn in the sky at
+  the top, on the shoe at impact), so trace and club-timed numbers were
+  wrong; body skeleton right.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),

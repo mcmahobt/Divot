@@ -227,8 +227,9 @@ object SwingStore {
     }
 
     /**
-     * Copies the samples between [startUs] and [endUs] into a new file without
-     * re-encoding. Video has to start on a keyframe, so the clip may begin a
+     * Copies the video samples between [startUs] and [endUs] into a new file without
+     * re-encoding. No sound: nothing uses it, and with a sound track Samsung's media player
+     * crashed during slow playback (NuPlayer renderer, 2026-12-30). Video has to start on a keyframe, so the clip may begin a
      * little early. Returns the source time the new clip starts at.
      */
     private fun trim(context: Context, info: VideoInfo, startUs: Long, endUs: Long, out: File): Long {
@@ -243,7 +244,7 @@ object SwingStore {
             for (i in 0 until extractor.trackCount) {
                 val f = extractor.getTrackFormat(i)
                 val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-                if (!mime.startsWith("video/") && !mime.startsWith("audio/")) continue
+                if (!mime.startsWith("video/")) continue
                 extractor.selectTrack(i)
                 map[i] = muxer.addTrack(f)
                 if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {

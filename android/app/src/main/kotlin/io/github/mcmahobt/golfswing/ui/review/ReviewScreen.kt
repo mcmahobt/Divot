@@ -128,11 +128,26 @@ fun ReviewScreen(
                 .onFailure { android.util.Log.e("SwingTiming", "Review data failed", it) }.getOrNull()
         }
     }
-    // The opened clip, or the swing's trimmed copy if the clip is gone.
+    // The swing's own trimmed copy (the opened clip until that is written).
     val dir = swing?.let { vm.swingDir(it) }
     val film = remember(info.uri, swing, dir) { FilmSource.pick(context, info.uri, dir) }
-    val player = remember(film.uri) { SwingPlayer(context, film.uri) }
+    // If Android's media service crashes, a new player is made (a few times at most).
+    var restarts by remember(film.uri) { mutableIntStateOf(0) }
+    val player = remember(film.uri, restarts) { SwingPlayer(context, film.uri) }
     DisposableEffect(player) { onDispose { player.release() } }
+    LaunchedEffect(player, player.failed) {
+        if (player.failed && player.serverDied && restarts < 3) {
+            kotlinx.coroutines.delay(700)
+            android.util.Log.i("SwingTiming", "Player restarted after the media service stopped")
+            restarts++
+        }
+    }
+    val filmNote = when {
+        !player.failed -> null
+        player.serverDied && restarts < 3 -> "Restarting the video player..."
+        player.serverDied -> "The phone's video player keeps stopping. Tracking shown without the film."
+        else -> "Video file not found. Tracking shown without the film."
+    }
 
     var idx by remember(swing) { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(false) }
@@ -160,7 +175,7 @@ fun ReviewScreen(
     }
     // Playing: the video's clock moves the frame; if the film will not play, a clock at the
     // chosen speed moves the overlay instead.
-    LaunchedEffect(d, playing, speed, player) {
+    LaunchedEffect(d, playing, speed, player, player.ready) {
         if (d == null || !playing) { player.pause(); return@LaunchedEffect }
         if (idx >= d.n - 1) idx = 0
         if (player.ready) {
@@ -258,7 +273,7 @@ fun ReviewScreen(
                     Text("Preparing the swing...", color = Pal.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
                 }
             } else {
-                VideoPane(player, film.trimmed, d, idx, showTrace, live, showPlane, showBody, selected, marks, onTap = { playing = !playing }, modifier = Modifier.fillMaxSize())
+                VideoPane(player, filmNote, d, idx, showTrace, live, showPlane, showBody, selected, marks, onTap = { playing = !playing }, modifier = Modifier.fillMaxSize())
                 // Tools, top right.
                 Column(Modifier.align(Alignment.TopEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToolButton(GlyphKind.TRACE, showTrace, "Club trace") { showTrace = !showTrace }
@@ -356,7 +371,7 @@ fun ReviewScreen(
  */
 @Composable
 private fun VideoPane(
-    player: SwingPlayer, trimmed: Boolean, d: ReviewData, idx: Int,
+    player: SwingPlayer, note: String?, d: ReviewData, idx: Int,
     showTrace: Boolean, live: Boolean, showPlane: Boolean, showBody: Boolean,
     finding: Finding?, marks: MeasureMarks?,
     onTap: () -> Unit, modifier: Modifier,
@@ -396,11 +411,6 @@ private fun VideoPane(
                 VideoOverlay(d, idx, showTrace && finding == null, live, showPlane && finding == null, showBody, Modifier.fillMaxSize())
                 if (finding != null) FindingOverlay(d, finding, marks, view, Modifier.fillMaxSize())
             }
-        }
-        val note = when {
-            player.failed -> "Video file not found. Tracking shown without the film."
-            trimmed -> "Original video not found: playing the swing's own copy"
-            else -> null
         }
         if (note != null) {
             Text(

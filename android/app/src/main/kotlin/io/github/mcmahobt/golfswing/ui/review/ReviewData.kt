@@ -128,9 +128,9 @@ internal class ReviewData(
 }
 
 /**
- * Where the review's film comes from: normally the clip that was opened. If that can no longer be
- * read (deleted or moved), the swing's own trimmed copy, which starts at [offsetUs] of the
- * original's file time. [trimmed] says which.
+ * Where the review's film comes from: the swing's own trimmed copy (video only, small, kept even
+ * if the original is deleted), which starts at [offsetUs] of the original's file time; the opened
+ * clip only while that copy is not written yet. [trimmed] says which.
  */
 internal data class FilmSource(val uri: Uri, val offsetUs: Long, val trimmed: Boolean) {
     /** Player position (ms) for a time in the original file (us). */
@@ -141,14 +141,13 @@ internal data class FilmSource(val uri: Uri, val offsetUs: Long, val trimmed: Bo
 
     companion object {
         fun pick(context: Context, original: Uri, swingDir: File?): FilmSource {
-            if (canRead(context, original)) return FilmSource(original, 0L, false)
             val clip = swingDir?.let { File(it, "clip.mp4") }
             val start = swingDir?.let { SwingStore.clipStartUs(it) }
             if (clip != null && clip.length() > 0 && start != null) {
-                Log.i("SwingTiming", "Original clip cannot be read: playing the swing's trimmed copy ${clip.parentFile?.name}, starts at $start us")
+                Log.i("SwingTiming", "Film: the swing's trimmed copy ${clip.parentFile?.name}, starts at $start us")
                 return FilmSource(Uri.fromFile(clip), start, true)
             }
-            Log.w("SwingTiming", "Original clip cannot be read and there is no trimmed copy")
+            if (!canRead(context, original)) Log.w("SwingTiming", "Film: original cannot be read and there is no trimmed copy")
             return FilmSource(original, 0L, false)
         }
 
@@ -171,6 +170,9 @@ internal class SwingPlayer(context: Context, uri: Uri) {
     /** The film could not be opened or stopped with an error. */
     var failed by mutableStateOf(false)
         private set
+    /** Android's media service crashed: this player is dead, a new one may work. */
+    var serverDied = false
+        private set
     private var seeking = false
     private var pending: Long? = null
     private var lastMs = 0L
@@ -185,7 +187,13 @@ internal class SwingPlayer(context: Context, uri: Uri) {
             seeking = false
             pending?.let { p -> pending = null; seekMs(p) }
         }
-        mp.setOnErrorListener { _, what, extra -> Log.e("SwingTiming", "Player error $what/$extra"); failed = true; true }
+        mp.setOnErrorListener { _, what, extra ->
+            Log.e("SwingTiming", "Player error $what/$extra")
+            if (what == MediaPlayer.MEDIA_ERROR_SERVER_DIED) serverDied = true
+            failed = true
+            playing = false
+            true
+        }
         runCatching {
             mp.setDataSource(context, uri)
             mp.setVolume(0f, 0f)
