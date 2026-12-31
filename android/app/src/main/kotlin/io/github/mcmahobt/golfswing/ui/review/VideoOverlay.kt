@@ -27,7 +27,7 @@ internal fun hands2D(p: PoseFrame) = Offset((p.x[15] + p.x[16] + p.x[19] + p.x[2
 
 /**
  * Drawn over the video, in the video's own rectangle: clubhead trace coloured by phase, the
- * plane line at address, the skeleton, and the shaft on this frame.
+ * plane line at address, the skeleton, and the clubhead on this frame.
  */
 @Composable
 internal fun VideoOverlay(
@@ -131,13 +131,11 @@ internal fun VideoOverlay(
             }
         }
 
-        // Shaft on this frame: hands to clubhead.
+        // Clubhead on this frame (no shaft line: user, 2026-12-31).
         val c = track.getOrNull(idx)
-        if (pose != null && c != null) {
-            val hd = hands2D(pose).let { at(it.x, it.y) }
+        if (c != null) {
             val o = at(c.x, c.y)
             val col = d.phaseColor(idx)
-            drawLine(col.copy(alpha = 0.85f), hd, o, 2.5.dp.toPx(), cap = StrokeCap.Round)
             drawCircle(col.copy(alpha = if (c.estimated) 0.6f else 1f), 5.dp.toPx(), o)
             drawCircle(Color.White, 5.dp.toPx(), o, style = Stroke(1.5.dp.toPx()))
         }
