@@ -56,6 +56,8 @@ internal class ReviewData(
     val planeDeg: Double?,
 ) {
     val n get() = realUs.size
+    /** The trace as drawn: [track] with every hole bridged by a smooth curve, so it never breaks. */
+    val line: Array<TrackedClub?> by lazy { io.github.mcmahobt.golfswing.club.ClubTrack.bridged(track, aspect, iImpact, realUs) }
     private val tStart = realUs[iStart]
     private val tTop = realUs[iTop]
     private val tFinish = realUs[iFinish]

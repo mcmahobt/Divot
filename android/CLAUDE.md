@@ -691,6 +691,22 @@ is measured (target under 30 s, a guess).
   at the top, labelled hidden), clip 2 1.3 LOW -> 2.8 HIGH, clip 3 1.4 LOW
   -> 3.3 HIGH. Long range clips not re-run yet (phone dropped off Wi-Fi
   debugging mid-run). Still only 4 golfers, one range, one course.
+- One unbroken club trace (2026-12-31, user: "just continue the line
+  tracing for the club. Don't try to break it up to account for body
+  position"). Drawing only (ClubTrack.bridged, ReviewData.line): every hole
+  in the track (club behind the body or head, off the picture, tracker
+  restarts) is bridged by a cubic Hermite curve leaving each end at the
+  club's direction and speed (capped at 1.5x the gap's straight length);
+  bridged parts drawn like the rest. Dashed and faint now only for low frame
+  rate clips. Also found: just after impact on all 3 course driver swings
+  the track drifted onto something still (bushes) while the club was a
+  blur, slowing to 1 to 2 px a frame, then restarted on the real club by the
+  head; that made the hook in the user's screenshot. If the piece through
+  impact ends within 300 ms, the part from where it fell below 35% of its
+  impact speed is dropped and the curve goes from there to the real club.
+  Checked on frames for the 3 course swings (PC port of the same code);
+  measurements unchanged (they use the raw track). Not seen on the phone
+  yet. The curve is a guess where the club was hidden.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),

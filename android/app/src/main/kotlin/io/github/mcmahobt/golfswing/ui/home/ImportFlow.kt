@@ -724,7 +724,7 @@ private fun status(vm: ScrubberViewModel, m: Measurement): Pair<String, Color>? 
 @Composable
 private fun SwingTrace(d: ReviewData, modifier: Modifier) {
     Canvas(modifier) {
-        val pts = (d.iStart..d.iEnd).mapNotNull { k -> d.track.getOrNull(k)?.let { k to it } }
+        val pts = (d.iStart..d.iEnd).mapNotNull { k -> d.line.getOrNull(k)?.let { k to it } }
         if (pts.size < 2) return@Canvas
         val xs = pts.map { it.second.x * d.aspect }
         val ys = pts.map { it.second.y }
@@ -736,7 +736,7 @@ private fun SwingTrace(d: ReviewData, modifier: Modifier) {
         for (i in 1 until pts.size) {
             if (pts[i].first - pts[i - 1].first > 2) continue
             val c = d.phaseColor(pts[i].first)
-            drawLine(c.copy(alpha = if (pts[i].second.estimated) 0.45f else 1f), at(i - 1), at(i), 2.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(c.copy(alpha = if (d.slow) 0.45f else 1f), at(i - 1), at(i), 2.dp.toPx(), cap = StrokeCap.Round)
         }
         drawCircle(Color.White, 2.dp.toPx(), at(0))
     }

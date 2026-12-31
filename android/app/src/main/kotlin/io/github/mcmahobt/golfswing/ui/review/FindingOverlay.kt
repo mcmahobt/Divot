@@ -97,9 +97,9 @@ internal fun FindingOverlay(d: ReviewData, f: Finding, marks: MeasureMarks?, vie
                 // The trace from the start to impact, so the three moments sit on it.
                 var prev: Offset? = null
                 for (k in d.iStart..d.iImpact) {
-                    val c = d.track[k] ?: continue
+                    val c = d.line[k] ?: continue
                     val o = Offset(c.x * w, c.y * h)
-                    prev?.let { line(it, o, d.phaseColor(k), 3f, dashed = c.estimated, alpha = 0.9f) }
+                    prev?.let { line(it, o, d.phaseColor(k), 3f, dashed = d.slow, alpha = 0.9f) }
                     prev = o
                 }
                 s?.let { val o = Offset(it.x * w, it.y * h); dot(o, Pal.green); chip("Start", o.x - 14.dp.toPx(), o.y - 22.dp.toPx(), Pal.green, 1) }
@@ -173,7 +173,7 @@ internal fun FindingOverlay(d: ReviewData, f: Finding, marks: MeasureMarks?, vie
 internal fun ReviewData.swingBox(): Rect {
     var x0 = 1f; var y0 = 1f; var x1 = 0f; var y1 = 0f
     fun add(x: Float, y: Float) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y }
-    for (k in iStart..iEnd.coerceAtMost(n - 1)) track[k]?.let { add(it.x, it.y) }
+    for (k in iStart..iEnd.coerceAtMost(n - 1)) line[k]?.let { add(it.x, it.y) }
     for (k in listOf(iStart, iTop, iImpact, iFinish)) poses.getOrNull(k)?.let { p -> intArrayOf(0, 15, 16, 27, 28, 29, 30, 31, 32).forEach { add(p.x[it], p.y[it]) } }
     if (x1 <= x0 || y1 <= y0) return Rect(0f, 0f, 1f, 1f)
     val m = 0.06f * maxOf(x1 - x0, (y1 - y0) / aspect)

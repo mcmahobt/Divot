@@ -163,4 +163,74 @@ object ClubTrack {
     private operator fun <T> List<T>.component7() = this[6]
     private operator fun <T> List<T>.component8() = this[7]
     private operator fun <T> List<T>.component9() = this[8]
+
+    /**
+     * For drawing only: the same track with every hole between its first and last
+     * point filled by a smooth curve (cubic Hermite), so the trace is one unbroken
+     * line even where the club went behind the body or off the picture. Filled
+     * points are marked estimated. The curve leaves each end in the direction and
+     * speed the club was moving (last 3 frames), capped at 1.5x the straight gap.
+     * [aspect] = width / height of the upright picture. Measurements never use this.
+     *
+     * Just after impact the clubhead is a blur and the track can drift onto something
+     * still (seen on 3 course driver swings: it slowed to 1 to 2 px a frame, then
+     * restarted on the real club up by the head). With [impact] and [timesUs] given:
+     * if the piece through impact ends within 300 ms, the part from where it fell
+     * below 35% of its impact speed to that end is dropped, and the curve runs from
+     * there to where the track picks the club up again.
+     */
+    fun bridged(src: Array<TrackedClub?>, aspect: Float, impact: Int = -1, timesUs: LongArray? = null): Array<TrackedClub?> {
+        val track = src.copyOf()
+        if (timesUs != null && impact in 3 until track.size - 1) dropStall(track, aspect, impact, timesUs)
+        val out = track.copyOf()
+        val known = track.indices.filter { track[it] != null }
+        for (j in 1 until known.size) {
+            val a = known[j - 1]; val b = known[j]
+            if (b - a < 2) continue
+            val n = (b - a).toFloat()
+            val pa = track[a]!!; val pb = track[b]!!
+            val ax = pa.x * aspect; val bx = pb.x * aspect
+            val chord = kotlin.math.hypot(bx - ax, pb.y - pa.y)
+            // Velocity per frame at end k, from up to 3 known frames on its outer side.
+            fun vel(k: Int, dir: Int): Pair<Float, Float> {
+                var m = k
+                for (s in 1..3) { val q = k - dir * s; if (q in track.indices && track[q] != null) m = q else break }
+                if (m == k) return 0f to 0f
+                val q = track[m]!!; val c = track[k]!!
+                val steps = (k - m).toFloat()
+                return ((c.x - q.x) * aspect / steps) to ((c.y - q.y) / steps)
+            }
+            fun tangent(v: Pair<Float, Float>): Pair<Float, Float> {
+                var tx = v.first * n; var ty = v.second * n
+                val len = kotlin.math.hypot(tx, ty); val cap = 1.5f * chord
+                if (len > cap && len > 0f) { tx *= cap / len; ty *= cap / len }
+                return tx to ty
+            }
+            val (max, may) = tangent(vel(a, 1))
+            val (mbx, mby) = tangent(vel(b, -1))
+            for (k in a + 1 until b) {
+                val t = (k - a) / n; val t2 = t * t; val t3 = t2 * t
+                val h00 = 2 * t3 - 3 * t2 + 1; val h10 = t3 - 2 * t2 + t
+                val h01 = -2 * t3 + 3 * t2; val h11 = t3 - t2
+                val x = h00 * ax + h10 * max + h01 * bx + h11 * mbx
+                val y = h00 * pa.y + h10 * may + h01 * pb.y + h11 * mby
+                out[k] = TrackedClub(x / aspect, y, true)
+            }
+        }
+        return out
+    }
+
+    private fun dropStall(track: Array<TrackedClub?>, aspect: Float, impact: Int, timesUs: LongArray) {
+        fun speed(k: Int): Float? {
+            val a = track.getOrNull(k - 1) ?: return null; val b = track.getOrNull(k) ?: return null
+            return kotlin.math.hypot((b.x - a.x) * aspect, b.y - a.y)
+        }
+        val vImp = (impact - 3..impact).mapNotNull { speed(it) }.maxOrNull() ?: return
+        if (vImp <= 0f) return
+        var end = impact
+        while (end + 1 < track.size && track[end + 1] != null) end++
+        if (end + 1 >= track.size || timesUs[end] - timesUs[impact] > 300_000L) return
+        val slow = (impact + 1..end).firstOrNull { (speed(it) ?: vImp) < 0.35f * vImp } ?: return
+        for (k in slow..end) track[k] = null
+    }
 }

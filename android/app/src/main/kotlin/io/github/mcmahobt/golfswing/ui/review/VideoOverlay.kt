@@ -102,18 +102,20 @@ internal fun VideoOverlay(
             drawCircle(Color.White.copy(alpha = 0.6f), r, hc, style = Stroke(2.dp.toPx()))
         }
 
-        // Clubhead trace: green back, orange at the top, red through; filled gaps dashed and faint.
+        // Clubhead trace: green back, orange at the top, red through. One unbroken line:
+        // where the club was hidden the gap is bridged by a smooth curve, drawn the same.
+        // Only a low frame rate clip is drawn dashed and faint (the whole path is an estimate).
         if (showTrace) {
             val last = if (live) min(idx, d.iEnd) else d.iEnd
+            val line = d.line
             for (k in (d.iStart + 1)..last) {
-                val a = track[k - 1] ?: continue
-                val c = track[k] ?: continue
-                val est = a.estimated || c.estimated || d.slow
-                if (est && (k / 2) % 2 == 1) continue
+                val a = line[k - 1] ?: continue
+                val c = line[k] ?: continue
+                if (d.slow && (k / 2) % 2 == 1) continue
                 val col = d.phaseColor(k)
                 val pa = at(a.x, a.y); val pc = at(c.x, c.y)
-                if (!est) drawLine(col.copy(alpha = 0.18f), pa, pc, 8.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(col.copy(alpha = if (est) 0.5f else 0.95f), pa, pc, (if (est) 2f else 3f).dp.toPx(), cap = StrokeCap.Round)
+                if (!d.slow) drawLine(col.copy(alpha = 0.18f), pa, pc, 8.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(col.copy(alpha = if (d.slow) 0.5f else 0.95f), pa, pc, (if (d.slow) 2f else 3f).dp.toPx(), cap = StrokeCap.Round)
             }
             val paint = android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE; textSize = 10.sp.toPx(); isAntiAlias = true; isFakeBoldText = true
