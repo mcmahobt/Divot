@@ -18,8 +18,14 @@ android {
         applicationId = "io.github.mcmahobt.golfswing"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        // Number of commits, so every build from a newer commit (here or on GitHub)
+        // installs as an update. 1 if git is not available.
+        val commits = runCatching {
+            providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+                .standardOutput.asText.get().trim().toInt()
+        }.getOrDefault(1)
+        versionCode = commits
+        versionName = "0.1.$commits"
         // Galaxy S22 Ultra and every recent phone are arm64. Keeps the app small.
         ndk { abiFilters += "arm64-v8a" }
     }
