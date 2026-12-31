@@ -101,6 +101,19 @@ is measured (target under 30 s, a guess).
   android/gradlew.bat -p android assembleDebug. Install with adb.
 - Versions: AGP 9.4.1 (built-in Kotlin), Kotlin 2.5.0, Gradle 9.8.1,
   Compose BOM 2026.12.00 (needs compileSdk 37.2). minSdk 29, targetSdk 36.
+- GitHub test builds (2026-12-31, user's choice: private): private repo
+  github.com/mcmahobt/divot-builds (local clone in the workspace folder
+  divot-builds, outside Divot/). Its workflow "Build test app" checks out
+  this fork, downloads the clubhead model from its private release
+  "models", signs with the PC's debug key (secret DEBUG_KEYSTORE_B64, so
+  builds install over the PC-installed app and keep saved swings) and
+  publishes release build-<commit count>-<sha> with the APK. After each
+  approved push: gh workflow run build.yml -R mcmahobt/divot-builds -f
+  ref=main. A new clubhead model must be added to the "models" release.
+  versionCode = git commit count (app/build.gradle.kts), so newer commits
+  install as updates. Phone: newest release, signed in to GitHub, tap the
+  APK (or Obtainium with a token). I cannot see the phone remotely; the
+  user reports what they see.
 - Logcat tag SwingTiming prints each imported clip's timing report.
 - Before reading the phone's screen (uiautomator) or sending taps over adb,
   check the app is in front (dumpsys window | grep mCurrentFocus): the
