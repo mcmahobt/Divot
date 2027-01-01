@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mcmahobt.golfswing.R
 import io.github.mcmahobt.golfswing.pose.BodyProfileStore
 import io.github.mcmahobt.golfswing.pose.PoseModel
 import io.github.mcmahobt.golfswing.pose.ScanProgress
@@ -103,16 +105,11 @@ fun HomeScreen(vm: ScrubberViewModel, onImport: () -> Unit, onRecord: () -> Unit
     var askBody by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(Pal.bg).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF1B2A1D), Color(0xFF0F1611))))
-                    .border(1.dp, Pal.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) { TraceArt(Modifier.size(22.dp)) }
-            Text(
-                "Golf Swing Analyzer", color = Pal.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).padding(start = 10.dp),
+            Image(
+                painterResource(R.drawable.divot_wordmark), contentDescription = "Divot",
+                modifier = Modifier.height(26.dp),
             )
+            Spacer(Modifier.weight(1f))
             Box {
                 IconButton(Ico.GEAR, "Settings") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Divot wordmark: letters drawn from plain strokes (no font), the V as a tapered swing trace. Original artwork. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="101dp" android:height="29dp"
+    android:viewportWidth="404" android:viewportHeight="116">
+    <group android:translateX="6" android:translateY="6">
+        <path android:pathData="M8,8 V92 H36 A42,42 0 0,0 36,8 Z" android:strokeColor="#FFEDF2EF" android:strokeWidth="16"
+            android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M112,42 V92" android:strokeColor="#FFEDF2EF" android:strokeWidth="16"
+            android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M272,66 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0" android:strokeColor="#FFEDF2EF" android:strokeWidth="16"
+            android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M360,16 V74 Q360,92 378,92 H386 M344,42 H382" android:strokeColor="#FFEDF2EF" android:strokeWidth="16"
+            android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:fillColor="#FFEDF2EF" android:pathData="M103,16 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"/>
+        <path android:pathData="M134.33,12.47 L135.71,16.07 L137.15,19.64 L138.64,23.17 L140.19,26.65 L141.78,30.09 L143.41,33.48 L145.08,36.81 L146.79,40.09 L148.53,43.31 L150.3,46.47 L152.09,49.57 L153.91,52.6 L155.76,55.57 L157.61,58.47 L159.48,61.29 L161.36,64.04 L163.25,66.71 L165.15,69.3 L167.04,71.81 L168.94,74.24 L170.83,76.58 L172.71,78.83 L174.58,80.99 L176.44,83.06 L178.29,85.03 L180.13,86.91 L181.95,88.7 L183.75,90.38 L185.53,91.96 L187.29,93.44 L189.05,94.82 L190.79,96.09 L192.52,97.26 L194.26,98.33 L196.01,99.28 L197.81,100.12 L199.66,100.84 L201.62,101.4 L203.72,101.79 L206,101.92 L208.38,101.68 L210.59,101.09 L212.57,100.23 L214.3,99.19 L215.82,98.03 L217.17,96.77 L218.39,95.45 L219.49,94.05 L220.52,92.59 L221.48,91.06 L222.38,89.45 L223.25,87.78 L224.08,86.02 L224.89,84.18 L225.67,82.27 L226.43,80.27 L227.16,78.18 L227.88,76.02 L228.59,73.76 L229.28,71.43 L229.95,69.01 L230.61,66.51 L231.26,63.93 L231.89,61.26 L232.5,58.52 L233.1,55.7 L233.69,52.79 L234.26,49.82 L234.82,46.76 L235.36,43.64 L235.89,40.44 L236.4,37.17 L236.9,33.83 L237.38,30.42 L237.84,26.94 L238.28,23.4 L238.7,19.8 L239.11,16.13 L239.5,12.4 L239.86,8.62 L232.14,7.38 L231.29,11.04 L230.43,14.63 L229.57,18.15 L228.69,21.6 L227.81,24.99 L226.93,28.3 L226.03,31.54 L225.13,34.71 L224.23,37.79 L223.32,40.8 L222.41,43.73 L221.5,46.57 L220.59,49.33 L219.67,52 L218.76,54.58 L217.84,57.07 L216.93,59.47 L216.02,61.77 L215.12,63.97 L214.22,66.07 L213.33,68.07 L212.45,69.96 L211.58,71.73 L210.73,73.4 L209.89,74.95 L209.07,76.37 L208.27,77.67 L207.5,78.84 L206.77,79.87 L206.09,80.76 L205.45,81.49 L204.89,82.08 L204.42,82.5 L204.05,82.76 L203.84,82.85 L203.81,82.8 L204,82.63 L204.44,82.4 L205.12,82.19 L206,82.08 L206.4,82.08 L206.46,82.06 L206.23,81.97 L205.75,81.77 L205.06,81.45 L204.21,80.99 L203.22,80.4 L202.11,79.68 L200.89,78.84 L199.58,77.87 L198.19,76.79 L196.72,75.59 L195.18,74.28 L193.59,72.86 L191.94,71.33 L190.24,69.71 L188.5,67.99 L186.72,66.17 L184.91,64.26 L183.06,62.26 L181.19,60.18 L179.3,58.01 L177.39,55.76 L175.47,53.43 L173.53,51.03 L171.59,48.56 L169.65,46.01 L167.7,43.39 L165.76,40.71 L163.83,37.97 L161.91,35.16 L160,32.3 L158.11,29.37 L156.24,26.4 L154.4,23.37 L152.58,20.29 L150.8,17.17 L149.05,14 L147.34,10.79 L145.67,7.53Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="140" android:startY="0" android:endX="236" android:endY="0">
+                    <item android:offset="0" android:color="#FF35D07F"/>
+                    <item android:offset="0.5" android:color="#FFFF9F1C"/>
+                    <item android:offset="1" android:color="#FFFF4D4D"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>
