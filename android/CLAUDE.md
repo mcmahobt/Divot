@@ -76,6 +76,12 @@ App is portrait-only for now (landscape squeezed the frame off screen).
 - Candidate: github.com/wmcnally/golfdb (1,400 pro swings). Use only
   down-the-line clips. Check the license and video rights first.
   (Checked 2026-12-29: not usable, see Findings.)
+- Changed 2026-12-31 (user: "it can use copyrighted material - i dont
+  plan to sell this"): pro data may come from copyrighted or
+  non-commercial sources (GolfDB, YouTube pro clips, paywalled papers).
+  Pro clips and per-swing pro data stay outside the public repo; only
+  ranges and their sources go in. The code and model licence rule above
+  is unchanged unless I say so.
   Putting needs another source.
 - Never invent pro numbers. With no sourced range, show my number alone.
 - Each finding: measurement, pro range, confidence, why it matters, one fix.
@@ -729,6 +735,19 @@ is measured (target under 30 s, a guess).
   Checked on frames for the 3 course swings (PC port of the same code);
   measurements unchanged (they use the raw track). Not seen on the phone
   yet. The curve is a guess where the club was hidden.
+- Impact at the ball and trace through the body (2026-12-31, user on course
+  driver clip 2: "kinked" path across the body, impact position off).
+  Impact was the hands' lowest point, 29 ms before the club reached the ball
+  (checked on frames). Now ClubTrack.impactAtBall: the frame within 60 ms
+  where the tracked clubhead is nearest the ball (settled address point),
+  if within 5% of the picture; used by Measurements and the review. Kink:
+  passing the white top, the model gave weak wrong guesses (peak 0.4, 0.08,
+  50 to 110 px off); the drawn line now drops weak runs (peak < 0.5, up to
+  8 frames) and bridges them. After impact the tracker rejected the fast
+  club, filled, then sat on a bush: the stall drop now also starts at the
+  first filled frame after impact. Drawing checked on frames (PC port).
+  8 range swings: tempo 2.60-3.26 -> 2.48-3.03, club path -0.9..+2.1 ->
+  +4..+7 (LOW, unchecked), others about the same. Not seen on the phone yet.
 - Short clip load time, where it goes (Full model, GPU): total 51.6 s =
   decode 24.9 s (MediaMetadataRetriever, 36 ms/frame: short clips still
   use the old reader, not the fast MediaCodec one the coarse scan uses),
@@ -765,3 +784,29 @@ is measured (target under 30 s, a guess).
   swing3d.json next to each. gradlew testDebugUnitTest --tests
   "*Swing3DCheck". Phone and PC output match exactly.
 
+- GolfDB pro pilot (2026-12-31, irons). Pro clips, cut swings and per-swing
+  results live in the workspace folder prodata/golfdb (never the repo).
+  40 YouTube videos (yt-dlp), 77 down-the-line iron swings, 31 players (17
+  men, 14 women, PGA/LPGA practice ranges). GolfDB frame numbers count a
+  29.97 fps download: 26 of the 720p copies are 59.94 fps, so frames are
+  mapped by time (scratch golfdb_cut.py); every swing checked by eye at
+  address, top, impact and finish. Clips cropped to GolfDB's golfer box.
+  Debug builds: adb ... --ez pro_batch true runs files/probatch/jobs.json
+  (pose/ProBatch.kt: known events, swing finder skipped, same tracking and
+  measurements; a new pose tracker per clip; adb must chmod 777 the folder,
+  and the results need run-as chmod before adb can pull them). Phone: 77
+  swings in 31 min; Android pauses it while another app is in front.
+  PC: ProSwingsCheck (PRO_INPUT) re-measures with today's Measurements into
+  measures.csv; ranges as for reference swings (player medians, 10th to
+  90th percentile, LOW left out). Results, all players: spine tilt 28.7 to
+  39.1 deg (77 swings, all HIGH; men 30.9 to 39.8; agrees with Zheng 2008
+  men 35 +-4, women 32 +-4); shaft angle 46.7 to 55.9 (19 players; Kim 2018
+  52.8 +-2.3); hips toward ball -5.9 to +14.2 % torso (23 players); spine
+  tilt change -9.0 to +3.1; knee bend 16 to 35. Over the top: no range (all
+  LOW below 100 fps, values -176 to +268: the clubhead model misses the club
+  in the downswing on these clips). Clubhead at address was found above the
+  hands in 15 of 77 swings (model locked onto a white visor or background,
+  checked on 2), so their club plane numbers are dropped. In the app
+  (ProRanges.kt, irons) rounded as the cards show them: spine tilt 29 to
+  39, shaft angle 47 to 56, hips toward ball -5.9 to 14.2. Phone, short
+  7-iron clip: all three cards "In pro range" with the GolfDB source.

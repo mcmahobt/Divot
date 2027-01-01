@@ -70,7 +70,23 @@ object SwingStore {
         val startUs = info.frameTimesUs[swing.start]
         val endUs = info.frameTimesUs[swing.end]
         val clipStartUs = trim(context, info, startUs, endUs, File(dir, "clip.mp4"))
+        val json = swingJson(info, swing, poses, model, processingMs, measurements, startUs, endUs, clipStartUs)
+        File(dir, "swing.json").writeText(json.toString())
+        return dir
+    }
 
+    /** The swing.json contents for [swing] (frames [Swing.start]..[Swing.end] of [info]). */
+    fun swingJson(
+        info: VideoInfo,
+        swing: Swing,
+        poses: Array<PoseFrame?>,
+        model: PoseModel,
+        processingMs: Long,
+        measurements: List<Measurement>,
+        startUs: Long,
+        endUs: Long,
+        clipStartUs: Long,
+    ): JSONObject {
         val json = JSONObject()
             .put("source", info.name)
             .put("sourceStartUs", startUs)
@@ -123,8 +139,7 @@ object SwingStore {
             frames.put(f)
         }
         json.put("frames", frames)
-        File(dir, "swing.json").writeText(json.toString())
-        return dir
+        return json
     }
 
     /**

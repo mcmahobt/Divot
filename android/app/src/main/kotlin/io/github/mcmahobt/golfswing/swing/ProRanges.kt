@@ -23,16 +23,30 @@ data class ProRange(
  * Sourced pro ranges. Only measurements defined the same way as in the source are listed:
  * tempo is timing, so the camera angle does not change it, and the app times it from the
  * clubhead as the source does. Posture angles from motion-capture studies use other body
- * points (for example the C7 vertebra instead of the shoulder joints), so they are left out
- * until pro swings are run through this app (brief: build ranges with the same pipeline).
+ * points (for example the C7 vertebra instead of the shoulder joints), so posture and shaft
+ * ranges come from pro swings run through this app's own tracking and measurements (brief:
+ * build ranges with the same pipeline): GolfDB's down-the-line iron swings, 2026-12-31. Each
+ * player counts once (the median of their swings); range = middle 80% of players. Swings with
+ * low confidence, and club numbers where the clubhead was not found at address, are left out.
  */
 object ProRanges {
     private const val YALE = "Grober and Cholewicki, Yale, 2006 (arXiv physics/0611291): sensors in the club shaft, " +
         "10 to 20 swings each. Start = club starts moving, top = club changes direction."
     private const val YALE_WHO = "12 playing professionals, 5-iron"
 
+    private const val GOLFDB = "GolfDB (McNally and others, 2019, arXiv 1903.06528): tour players' swings from YouTube, " +
+        "with the swing moments marked by its authors. 77 down-the-line iron swings run through this app's own tracking " +
+        "and measurements (2026-12-31). Middle 80% of players, each player's median. Camera height and angle vary " +
+        "between these videos, which widens the range a little."
+    private const val GOLFDB_SHORT = "GolfDB tour pros"
+    // Rounded as the cards show them (whole degrees), so a number is never judged against a
+    // limit the card does not show. Unrounded: spine tilt 28.7 to 39.1, shaft angle 46.7 to 55.9.
+
     private val IRONS = mapOf(
         "tempoRatio" to ProRange(2.5, 3.5, YALE_WHO, YALE, short = "Yale 2006"),
+        "spineTiltAddress" to ProRange(29.0, 39.0, "31 PGA and LPGA Tour players (17 men, 14 women), irons, 77 swings", GOLFDB, short = GOLFDB_SHORT),
+        "clubPlaneAngle" to ProRange(47.0, 56.0, "19 PGA and LPGA Tour players, irons, 39 swings", GOLFDB, short = GOLFDB_SHORT),
+        "earlyExtension" to ProRange(-5.9, 14.2, "23 PGA and LPGA Tour players, irons, 52 swings", GOLFDB, short = GOLFDB_SHORT),
         "backswingS" to ProRange(0.7, 0.8, YALE_WHO, YALE, "Their backswings cluster around this: a guide, not a strict range.", "Yale 2006"),
     )
 

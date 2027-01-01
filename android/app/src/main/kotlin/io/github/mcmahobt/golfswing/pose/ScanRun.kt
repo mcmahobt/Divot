@@ -340,7 +340,7 @@ object ScanRun {
      * With [club], the clubhead model runs on its own thread while the next frames are
      * decoded and tracked; all of it is finished when this returns.
      */
-    private fun track(
+    internal fun track(
         reader: KeyframeReader,
         tracker: PoseTracker,
         info: VideoInfo,

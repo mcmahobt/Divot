@@ -25,14 +25,35 @@ class FindingsTest {
     )
 
     @Test
-    fun tempoInsideRangeMatchesAndRestHasNoRange() {
+    fun insideProRangesMatchAndOverTheTopHasNoRange() {
         val f = Findings.build(swing(), Club.IRON, null)
-        assertEquals(listOf("tempoRatio", "overTheTop", "earlyExtension", "spineTiltAddress", "clubPlaneAngle"), f.map { it.key })
-        assertEquals(FindingStatus.MATCHES, f[0].status)
+        assertEquals(listOf("tempoRatio", "earlyExtension", "spineTiltAddress", "clubPlaneAngle", "overTheTop"), f.map { it.key })
+        assertTrue(f.take(4).all { it.status == FindingStatus.MATCHES && !it.fromReference })
         assertEquals("Keep this tempo. Nothing to change.", f[0].recommendation)
-        assertTrue(f.drop(1).all { it.status == FindingStatus.NO_RANGE && it.recommendation.startsWith("None yet") && !it.isDrill })
+        assertEquals("GolfDB tour pros", f[2].range?.short)
+        val ott = f[4]
+        assertTrue(ott.status == FindingStatus.NO_RANGE && ott.recommendation.startsWith("None yet") && !ott.isDrill)
         assertEquals("Nothing outside a pro range", Findings.summary(f))
-        assertEquals(listOf("Going back" to "25 under", "Coming down" to "25 above"), f[1].parts)
+        assertEquals(listOf("Going back" to "25 under", "Coming down" to "25 above"), ott.parts)
+    }
+
+    @Test
+    fun postureOutsideTheGolfdbRangeIsWorkOn() {
+        // Spine tilt 41 is above 29 to 39; shaft angle 57 is above 47 to 56.
+        val list = swing().map {
+            when (it.key) { "spineTiltAddress" -> m("spineTiltAddress", 41.0); "clubPlaneAngle" -> m("clubPlaneAngle", 57.0, Confidence.MEDIUM); else -> it }
+        }
+        val f = Findings.build(list, Club.IRON, null)
+        assertEquals(listOf("spineTiltAddress", "clubPlaneAngle"), f.take(2).map { it.key })
+        assertTrue(f[0].recommendation.startsWith("Stand a little taller"))
+        assertEquals(2, f[1].rank)
+        assertEquals("2 to work on", Findings.summary(f))
+        // 39.4 shows as 39, inside the range.
+        val edge = Findings.build(swing().map { if (it.key == "spineTiltAddress") m("spineTiltAddress", 39.4) else it }, Club.IRON, null)
+        assertEquals(FindingStatus.MATCHES, edge.first { it.key == "spineTiltAddress" }.status)
+        // 55.6 shows as 56, the top of the shaft range as shown.
+        val top = Findings.build(swing().map { if (it.key == "clubPlaneAngle") m("clubPlaneAngle", 55.6, Confidence.MEDIUM) else it }, Club.IRON, null)
+        assertEquals(FindingStatus.MATCHES, top.first { it.key == "clubPlaneAngle" }.status)
     }
 
     @Test
@@ -60,7 +81,7 @@ class FindingsTest {
         assertEquals(FindingStatus.LOW_CONFIDENCE, t.status)
         assertNull(t.rank)
         assertFalse(t.isDrill)
-        assertEquals("No pro range yet for these", Findings.summary(f))
+        assertEquals("Nothing outside a pro range", Findings.summary(f))
     }
 
     @Test
@@ -71,15 +92,18 @@ class FindingsTest {
 
     @Test
     fun referenceRangesRankByHowFarOutside() {
-        // Five filmed golfers: hips 0 to 4, spine tilt 27 to 34.
+        // Driver has no pro range, so five filmed golfers set it: hips 0 to 4, spine tilt 27 to 34.
         val entries = (0 until 5).map { i ->
-            Entry(Club.IRON, "g$i", GolferLevel.CLUB_PRO, mapOf("earlyExtension" to i.toDouble(), "spineTiltAddress" to 27.0 + i * 1.75))
+            Entry(Club.DRIVER, "g$i", GolferLevel.CLUB_PRO, mapOf("earlyExtension" to i.toDouble(), "spineTiltAddress" to 27.0 + i * 1.75))
         }
         val refs = ReferenceRanges.fromEntries(entries)
         val list = swing().map {
             when (it.key) { "earlyExtension" -> m("earlyExtension", 9.0, Confidence.MEDIUM); "spineTiltAddress" -> m("spineTiltAddress", 38.0); else -> it }
         }
-        val f = Findings.build(list, Club.IRON, refs)
+        // For irons the GolfDB pro range wins over the reference golfers.
+        val iron = Findings.build(list, Club.IRON, ReferenceRanges.fromEntries(entries.map { Entry(Club.IRON, it.golfer, it.level, it.values) }))
+        assertFalse(iron.first { it.key == "spineTiltAddress" }.fromReference)
+        val f = Findings.build(list, Club.DRIVER, refs)
         assertEquals("earlyExtension", f[0].key)
         assertEquals(1, f[0].rank)
         assertTrue(f[0].fromReference)

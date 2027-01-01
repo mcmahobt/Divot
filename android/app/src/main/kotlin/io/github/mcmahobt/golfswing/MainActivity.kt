@@ -8,6 +8,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +71,18 @@ class MainActivity : ComponentActivity() {
         // For testing from the PC: adb ... --ez camera_test true / --ez hands_free true
         if (intent?.getBooleanExtra("camera_test", false) == true) screen = Screen.SPEED_TEST
         if (intent?.getBooleanExtra("hands_free", false) == true) screen = Screen.HANDS_FREE
+        // Debug builds: adb ... --ez pro_batch true runs files/probatch/jobs.json (see ProBatch).
+        if (intent?.getBooleanExtra("pro_batch", false) == true &&
+            applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        ) {
+            val dir = java.io.File(getExternalFilesDir(null), "probatch")
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            lifecycleScope.launch {
+                try { io.github.mcmahobt.golfswing.pose.ProBatch.run(this@MainActivity, dir) }
+                finally { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+            return
+        }
         val uri: Uri? = when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data
             Intent.ACTION_SEND ->

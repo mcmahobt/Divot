@@ -4,7 +4,9 @@ Where we stand against the brief. Updated whenever a step is finished.
 [x] done and checked on the phone, [~] built but not fully checked,
 [ ] not started. "You" = a step only you can do.
 
-Last updated: 2026-12-30. Step 5 in progress: tempo range sourced,
+Last updated: 2026-12-31. Step 5 in progress: pro iron ranges built
+from GolfDB for spine tilt, shaft angle and hips toward ball, now in the
+app's cards. Earlier: : tempo range sourced,
 reference-swing marking done, new review screen built (film only since
 2026-12-30), new import screens built from the approved mockup (checked on
 the phone), findings on the swing screen built from the approved mockup v2
@@ -114,8 +116,15 @@ swings list, delete original.
       7-iron clip on the phone: all 5 swings 2.55 to 2.98 : 1, inside
 - [ ] Club path range: USGA launch study (by skill level) could not be
       read here (site blocks automated reading); open it yourself if wanted
-- [ ] Posture ranges (spine tilt, knee bend, early extension): published
-      studies use other body points, so these wait for filmed players
+- [~] Pro ranges from GolfDB (2026-12-31; allowed since you said pro data
+      may be copyrighted or non-commercial, the app is not for sale): 77
+      down-the-line iron swings, 31 PGA/LPGA players, run through this
+      app's own tracking on the phone (test-only batch mode). Irons:
+      spine tilt 28.7 to 39.1 deg, shaft angle 46.7 to 55.9 deg, hips
+      toward ball -5.9 to +14.2 % torso. Over the top: no range yet (the
+      clubhead model misses the club coming down on these clips). In the
+      app's cards (rounded: 29 to 39, 47 to 56, -5.9 to 14.2); checked on
+      the phone with the short 7-iron clip: all three "In pro range"
 - [ ] You: film strong players (plan below)
 - [x] App: mark a saved swing as a reference swing (golfer, level,
       handicap, consent) and build ranges from them. Tested on the PC (8
