@@ -179,9 +179,13 @@ object ClubTrack {
      * below 35% of its impact speed to that end is dropped, and the curve runs from
      * there to where the track picks the club up again.
      */
-    fun bridged(src: Array<TrackedClub?>, aspect: Float, impact: Int = -1, timesUs: LongArray? = null): Array<TrackedClub?> {
+    fun bridged(
+        src: Array<TrackedClub?>, aspect: Float, impact: Int = -1, timesUs: LongArray? = null,
+        raw: List<ClubPoint?>? = null,
+    ): Array<TrackedClub?> {
         val track = src.copyOf()
         if (timesUs != null && impact in 3 until track.size - 1) dropStall(track, aspect, impact, timesUs)
+        if (raw != null) dropWeak(track, raw)
         val out = track.copyOf()
         val known = track.indices.filter { track[it] != null }
         for (j in 1 until known.size) {
@@ -220,6 +224,51 @@ object ClubTrack {
         return out
     }
 
+    /**
+     * Drawing only. Where the clubhead crosses in front of the body the model can give weak,
+     * wrong guesses (course driver swing, 2026-12-31: heatmap peak 0.4 and 0.08 against the
+     * white top, 50 to 110 px off), and the track bends toward them. Short runs (up to
+     * [WEAK_RUN] frames) of weak detections with strong points on both sides are dropped, so
+     * the curve bridges them from the club's direction and speed instead.
+     */
+    private fun dropWeak(track: Array<TrackedClub?>, raw: List<ClubPoint?>) {
+        fun weak(k: Int): Boolean { val c = raw.getOrNull(k) ?: return false; return c.peak < WEAK_PEAK && track[k]?.estimated == false }
+        var k = 0
+        while (k < track.size) {
+            if (!weak(k)) { k++; continue }
+            var e = k
+            while (e + 1 < track.size && weak(e + 1)) e++
+            val before = track.getOrNull(k - 1); val after = track.getOrNull(e + 1)
+            if (e - k + 1 <= WEAK_RUN && before != null && after != null) for (i in k..e) track[i] = null
+            k = e + 1
+        }
+    }
+
+    /** Heatmap peak below which a detection counts as weak for drawing, and the longest weak run dropped. */
+    const val WEAK_PEAK = 0.5f
+    const val WEAK_RUN = 8
+
+    /**
+     * Impact as the frame where the clubhead is nearest the ball, searched within 60 ms of the
+     * hands' impact ([guess], the hands' lowest point). The hands bottom out before the club
+     * reaches the ball: about 25 ms early on a course driver swing (checked on frames
+     * 2026-12-31). [ball] is the clubhead's settled address point (see [ClubDepth.stillBefore]).
+     * Keeps [guess] when the clubhead is not tracked near the ball (closest more than 5% of the
+     * picture height away).
+     */
+    fun impactAtBall(track: Array<TrackedClub?>, timesUs: LongArray, guess: Int, ball: TrackedClub?, aspect: Float): Int {
+        if (ball == null || guess !in track.indices) return guess
+        var best = guess; var bestD = Float.MAX_VALUE
+        for (k in track.indices) {
+            if (kotlin.math.abs(timesUs[k] - timesUs[guess]) > 60_000L) continue
+            val c = track[k] ?: continue
+            if (c.estimated) continue
+            val d = kotlin.math.hypot((c.x - ball.x) * aspect, c.y - ball.y)
+            if (d < bestD) { bestD = d; best = k }
+        }
+        return if (bestD <= 0.05f) best else guess
+    }
+
     private fun dropStall(track: Array<TrackedClub?>, aspect: Float, impact: Int, timesUs: LongArray) {
         fun speed(k: Int): Float? {
             val a = track.getOrNull(k - 1) ?: return null; val b = track.getOrNull(k) ?: return null
@@ -230,7 +279,12 @@ object ClubTrack {
         var end = impact
         while (end + 1 < track.size && track[end + 1] != null) end++
         if (end + 1 >= track.size || timesUs[end] - timesUs[impact] > 300_000L) return
-        val slow = (impact + 1..end).firstOrNull { (speed(it) ?: vImp) < 0.35f * vImp } ?: return
+        // From where it slows below 35% of its speed at the ball, or where the tracker first had
+        // to fill in (it rejected the fast club and then settled on something still; course
+        // driver swing 2026-12-31), whichever comes first.
+        val slowAt = (impact + 1..end).firstOrNull { (speed(it) ?: vImp) < 0.35f * vImp }
+        val filledAt = (impact + 1..end).firstOrNull { track[it]!!.estimated }
+        val slow = listOfNotNull(slowAt, filledAt).minOrNull() ?: return
         for (k in slow..end) track[k] = null
     }
 }

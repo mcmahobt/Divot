@@ -57,7 +57,7 @@ internal class ReviewData(
 ) {
     val n get() = realUs.size
     /** The trace as drawn: [track] with every hole bridged by a smooth curve, so it never breaks. */
-    val line: Array<TrackedClub?> by lazy { io.github.mcmahobt.golfswing.club.ClubTrack.bridged(track, aspect, iImpact, realUs) }
+    val line: Array<TrackedClub?> by lazy { io.github.mcmahobt.golfswing.club.ClubTrack.bridged(track, aspect, iImpact, realUs, poses.map { it?.club }) }
     private val tStart = realUs[iStart]
     private val tTop = realUs[iTop]
     private val tFinish = realUs[iFinish]
@@ -103,10 +103,13 @@ internal class ReviewData(
             val file = info.frameTimesUs.copyOfRange(from, to + 1)
             val (w, h) = if (info.rotationDegrees % 180 != 0) info.height to info.width else info.width to info.height
             val aspect = w.toFloat() / h
-            val iImpact = (e.impact - from).coerceIn(0, raw.size - 1)
+            val iHandsImpact = (e.impact - from).coerceIn(0, raw.size - 1)
             val iFinish = (e.finish - from).coerceIn(0, raw.size - 1)
             val iAddress = (e.address - from).coerceIn(0, raw.size - 1)
-            val track = ClubTrack.track(raw.map { it?.club }, real, aspect, real[iImpact])
+            val track = ClubTrack.track(raw.map { it?.club }, real, aspect, real[iHandsImpact])
+            // Impact where the clubhead reaches the ball (as the measurements take it).
+            val iBall = ClubDepth.stillBefore(track, real, iAddress, aspect)
+            val iImpact = if (iBall >= 0) ClubTrack.impactAtBall(track, real, iHandsImpact, track[iBall], aspect) else iHandsImpact
             // Tempo moments as the measurements timed them (from the clubhead); else the hands.
             val back = list?.firstOrNull { it.key == "backswingS" }?.value
             val down = list?.firstOrNull { it.key == "downswingS" }?.value

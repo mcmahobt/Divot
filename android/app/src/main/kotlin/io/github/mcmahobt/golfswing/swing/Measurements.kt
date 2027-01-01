@@ -71,9 +71,10 @@ private class MarksSink {
     var hipA: P2? = null; var hipI: P2? = null; var shA: P2? = null; var shI: P2? = null
     var toward = 1
     var address: Int? = null
+    var impact: Int? = null
     fun build(e: SwingEvents): MeasureMarks? {
         return MeasureMarks(
-            address ?: e.address, e.impact, clubStart, clubTop, ball, hands, up, dn, clubUp, clubDn, upFilled, dnFilled,
+            address ?: e.address, impact ?: e.impact, clubStart, clubTop, ball, hands, up, dn, clubUp, clubDn, upFilled, dnFilled,
             hipA ?: return null, hipI ?: return null, shA ?: return null, shI ?: return null, toward,
         )
     }
@@ -101,8 +102,11 @@ object Measurements {
         return list to (if (list.isEmpty()) null else sink.build(e))
     }
 
-    private fun analyze(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e: SwingEvents, sink: MarksSink?): List<Measurement> {
-        val run = clubRun(poses, t, w, h, e)
+    private fun analyze(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e0: SwingEvents, sink: MarksSink?): List<Measurement> {
+        val run = clubRun(poses, t, w, h, e0)
+        // Impact where the clubhead reaches the ball, not where the hands bottom out (2026-12-31).
+        val e = run?.impact?.let { e0.copy(impact = it) } ?: e0
+        sink?.impact = e.impact
         // Posture at address is read where the clubhead starts back (the golfer is still set up).
         // The swing finder's address is when the hands start moving, 180 to 320 ms later on the
         // range clips, which is already in the takeaway (changed 2026-12-30).
@@ -261,7 +265,7 @@ object Measurements {
      * hands. Distances from it in % torso, positive = outside (farther from the
      * golfer, above the line in the picture), negative = inside (under it).
      */
-    private class ClubRun(val from: Int, val to: Int, val tr: Array<TrackedClub?>, val start: Int?, val top: Int?)
+    private class ClubRun(val from: Int, val to: Int, val tr: Array<TrackedClub?>, val start: Int?, val top: Int?, val impact: Int?)
 
     /**
      * Tracked clubhead from 600 ms before the hands start back to just after impact, with the
@@ -296,7 +300,8 @@ object Measurements {
             while (speed[hi + 1]?.let { it <= v * 1.3 } == true) hi++
             (lo + hi) / 2
         }
-        return ClubRun(from, to, tr, start, top)
+        val impact = if (still >= 0) ClubTrack.impactAtBall(tr, times, e.impact - from, tr[still], w / h) + from else null
+        return ClubRun(from, to, tr, start, top, impact)
     }
 
     private fun clubMeasures(
