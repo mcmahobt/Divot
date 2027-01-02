@@ -45,7 +45,7 @@ data class MeasureMarks(
     /** Plane line at address: the ball (clubhead) and the hands. */
     val ball: P2?,
     val handsAddress: P2?,
-    /** Hands passing hip height going back and coming down, and the clubhead there. */
+    /** Hands a third of the way from hips to lead shoulder, going back and coming down, and the clubhead there. */
     val up: Int?,
     val dn: Int?,
     val clubUp: P2?,
@@ -334,12 +334,20 @@ object Measurements {
         var nx = -uy; var ny = ux
         if (nx * dir < 0) { nx = -nx; ny = -ny }
         fun off(p: Pt) = ((p.x - ball.x) * nx + (p.y - ball.y) * ny) / torso * 100
-        // Hands passing hip height, going back and coming down.
-        fun hipCross(a: Int, b: Int, rising: Boolean): Int? {
+        // Hands a third of the way from hip height up to the lead shoulder, going back and coming
+        // down (between P2 and P3, and P5 and P6). Until 2027-01-01 this was hip height, where a
+        // pro's club often points at the camera and hides behind the hands; at the lead shoulder
+        // (lead arm parallel) the club points straight up and often leaves the picture. On the 77
+        // GolfDB pro swings a third of the way up had the clubhead clear of the hands and in the
+        // picture most often (58 of 77 going back, 63 coming down, v3 model).
+        val lead = if (dir > 0) 11 else 12  // golfer's left shoulder for a right-hander
+        fun levelCross(a: Int, b: Int, rising: Boolean): Int? {
             var prev: Double? = null
             for (i in a..b) {
                 val f = poses.getOrNull(i) ?: continue
-                val above = ((f.y[23] + f.y[24]) / 2.0 * h) - hands(i)!!.y // positive = hands above hips
+                val hip = (f.y[23] + f.y[24]) / 2.0
+                val level = (hip + (f.y[lead] - hip) / 3.0) * h
+                val above = level - hands(i)!!.y // positive = hands above the level
                 if (prev != null && club(i) != null) {
                     if (rising && prev < 0 && above >= 0) return i
                     if (!rising && prev > 0 && above <= 0) return i
@@ -358,8 +366,8 @@ object Measurements {
             "Angle of the shaft from the ground in the picture. This line is the plane line below.",
             if (dirConf == Confidence.HIGH) "Clubhead and hands clearly seen at address." else dirWhy,
         )
-        val up = hipCross(from, e.top, rising = true)
-        val dn = hipCross(e.top, e.impact, rising = false)
+        val up = levelCross(from, e.top, rising = true)
+        val dn = levelCross(e.top, e.impact, rising = false)
         sink?.up = up; sink?.dn = dn
         up?.let { i -> club(i)?.let { sink?.clubUp = P2((it.x / w).toFloat(), (it.y / h).toFloat()) }; sink?.upFilled = estimated(i) }
         dn?.let { i -> club(i)?.let { sink?.clubDn = P2((it.x / w).toFloat(), (it.y / h).toFloat()) }; sink?.dnFilled = estimated(i) }
@@ -373,17 +381,17 @@ object Measurements {
         }
         if (up != null) out += Measurement(
             "clubPlaneBack", "Clubhead vs plane line, going back", off(club(up)!!), "% torso", c(up),
-            "When the hands pass hip height on the backswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
+            "When the hands are just above hip height on the backswing (hands a third of the way from hips to lead shoulder). Negative = under the line (inside), positive = above (outside)." + slowNote,
             cWhy(up to "Going back"),
         )
         if (dn != null) out += Measurement(
             "clubPlaneDown", "Clubhead vs plane line, coming down", off(club(dn)!!), "% torso", c(dn),
-            "When the hands pass hip height on the downswing. Negative = under the line (inside), positive = above (outside)." + slowNote,
+            "When the hands are just above hip height on the downswing (hands a third of the way from hips to lead shoulder). Negative = under the line (inside), positive = above (outside)." + slowNote,
             cWhy(dn to "Coming down"),
         )
         if (up != null && dn != null) out += Measurement(
             "overTheTop", "Over the top", off(club(dn)!!) - off(club(up)!!), "% torso", lower(c(up), c(dn)),
-            "Coming down minus going back, both at hip height. Positive = the club came down above (outside) the way it went back." + slowNote,
+            "Coming down minus going back, both with the hands a third of the way from hips to lead shoulder. Positive = the club came down above (outside) the way it went back." + slowNote,
             cWhy(up to "Going back", dn to "Coming down"),
         )
         // Club path: sideways speed across the plane line just before impact, against the

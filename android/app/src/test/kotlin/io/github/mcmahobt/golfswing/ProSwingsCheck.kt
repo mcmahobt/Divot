@@ -19,6 +19,7 @@ class ProSwingsCheck {
         val dir = System.getenv("PRO_INPUT")?.let(::File)
         assumeTrue(dir != null && dir.isDirectory)
         val rows = StringBuilder("id,player,sex,club,slow,fps,key,value,confidence\n")
+        val marks = StringBuilder("id,up,dn,upX,upY,upFilled,dnX,dnY,dnFilled,ballX,ballY,handsX,handsY\n")
         var swings = 0
         dir!!.walk().filter { it.name == "swing.json" }.sortedBy { it.path }.forEach { f ->
             val j = JSONObject(f.readText())
@@ -26,7 +27,15 @@ class ProSwingsCheck {
             val d = SwingFile.parse(j)
             val e = d.events ?: return@forEach
             val fps = if (d.timesUs.size > 1) (d.timesUs.size - 1) / ((d.timesUs.last() - d.timesUs.first()) / 1e6) else 0.0
-            val list = Measurements.measure(d.poses, d.timesUs, d.width.toFloat(), d.height.toFloat(), e)
+            val (list, mk) = Measurements.measureWithMarks(d.poses, d.timesUs, d.width.toFloat(), d.height.toFloat(), e)
+            if (mk != null) {
+                fun p(v: Any?) = v?.toString() ?: ""
+                marks.append(listOf(
+                    pro.getString("id"), p(mk.up), p(mk.dn), p(mk.clubUp?.x), p(mk.clubUp?.y), mk.clubUpFilled,
+                    p(mk.clubDn?.x), p(mk.clubDn?.y), mk.clubDnFilled, p(mk.ball?.x), p(mk.ball?.y),
+                    p(mk.handsAddress?.x), p(mk.handsAddress?.y),
+                ).joinToString(",")).append('\n')
+            }
             swings++
             fun q(s: String) = "\"" + s.replace("\"", "'") + "\""
             for (m in list) {
@@ -37,6 +46,8 @@ class ProSwingsCheck {
             }
         }
         File(dir, "measures.csv").writeText(rows.toString())
+        // Where the club plane numbers were read (frame index, picture units as the app stores them).
+        File(dir, "marks.csv").writeText(marks.toString())
         println("ProSwingsCheck: $swings swings measured, written to ${File(dir, "measures.csv")}")
     }
 }

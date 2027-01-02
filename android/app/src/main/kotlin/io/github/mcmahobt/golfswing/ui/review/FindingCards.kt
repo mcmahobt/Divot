@@ -52,6 +52,7 @@ private fun statusText(f: Finding, short: Boolean): String = when (f.status) {
     FindingStatus.MATCHES -> if (f.fromReference) (if (short) "In range" else "In reference range") else "In pro range"
     FindingStatus.NO_RANGE -> if (short) "No pro range" else "No pro range yet"
     FindingStatus.LOW_CONFIDENCE -> "Low confidence"
+    FindingStatus.NOT_MEASURED -> if (short) "Not tracked" else "Not measured: clubhead not tracked"
 }
 
 /** One finding in the row under the film; the selected one points down at its panel. */

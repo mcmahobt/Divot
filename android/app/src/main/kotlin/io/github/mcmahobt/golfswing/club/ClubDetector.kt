@@ -23,8 +23,8 @@ import kotlin.math.hypot
 class ClubPoint(val x: Float, val y: Float, val visible: Float, val peak: Float)
 
 /**
- * Finds the clubhead with our own small model (club_v2.onnx, trained on the PC
- * from scratch; v2 2026-12-30 adds 3 other golfers' driver swings). It looks at a square crop centred on the hands,
+ * Finds the clubhead with our own small model (club_v4.onnx, trained on the PC
+ * from scratch; v2 2026-12-30 adds 3 other golfers' driver swings; v3 2027-01-01 adds 36 GolfDB pro iron swings; v4 adds pro frames near hip height both ways). It looks at a square crop centred on the hands,
  * CROP_TORSOS torso lengths wide, scaled to 192 x 192, and returns a 48 x 48
  * heatmap plus a visible/hidden score. Same crop as in training (makecrops.py).
  */
@@ -123,7 +123,7 @@ class ClubDetector(context: Context) : Closeable {
     }
 
     companion object {
-        const val ASSET = "club_v2.onnx"
+        const val ASSET = "club_v4.onnx"
         private const val S = 192
         private const val R = 4
         private const val G = S / R

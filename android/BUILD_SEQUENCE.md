@@ -121,8 +121,10 @@ swings list, delete original.
       down-the-line iron swings, 31 PGA/LPGA players, run through this
       app's own tracking on the phone (test-only batch mode). Irons:
       spine tilt 28.7 to 39.1 deg, shaft angle 46.7 to 55.9 deg, hips
-      toward ball -5.9 to +14.2 % torso. Over the top: no range yet (the
-      clubhead model misses the club coming down on these clips). In the
+      toward ball -5.9 to +14.2 % torso. Clubhead vs plane line (2027-01-01,
+      clubhead model v4 trained on pro frames), judged as two cards:
+      going back -15 to 83, coming down 13 to 82 % torso (26 and 28
+      players; rough, pro clips under 100 fps); not yet seen on the phone. In the
       app's cards (rounded: 29 to 39, 47 to 56, -5.9 to 14.2); checked on
       the phone with the short 7-iron clip: all three "In pro range"
 - [ ] You: film strong players (plan below)

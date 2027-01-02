@@ -106,7 +106,7 @@ internal fun FindingOverlay(d: ReviewData, f: Finding, marks: MeasureMarks?, vie
                 t?.let { val o = Offset(it.x * w, it.y * h); dot(o, Pal.orange, 7f); chip(String.format(Locale.US, "Top · %.2f s back", back), o.x + 14.dp.toPx(), o.y, Pal.orange) }
                 i?.let { val o = Offset(it.x * w, it.y * h); dot(o, Color.White); chip(String.format(Locale.US, "Impact · %.2f s down", down), o.x - 12.dp.toPx(), o.y - 30.dp.toPx(), Color.White, 1) }
             }
-            "overTheTop" -> {
+            "clubPlaneBack", "clubPlaneDown" -> {
                 val pl = planeLine()
                 val b = marks?.ball; val hd = marks?.handsAddress
                 fun foot(p: Offset): Offset? {
@@ -117,13 +117,15 @@ internal fun FindingOverlay(d: ReviewData, f: Finding, marks: MeasureMarks?, vie
                     val s = ((p.x - pb.x) * ux + (p.y - pb.y) * uy) / (len * len)
                     return Offset(pb.x + ux * s, pb.y + uy * s)
                 }
-                val upLabel = f.parts.getOrNull(0)?.let { "${it.first} · ${it.second}" }
-                val dnLabel = f.parts.getOrNull(1)?.let { "${it.first} · ${it.second}" }
-                marks?.clubUp?.let { p -> val o = at(p); foot(o)?.let { line(o, it, Pal.green, 2f, dashed = true) }; dot(o, Pal.green, 7f, hollow = true, dashed = marks.clubUpFilled)
-                    upLabel?.let { chip(it, o.x - 16.dp.toPx(), o.y + 26.dp.toPx(), Pal.green, 1) } }
-                marks?.clubDn?.let { p -> val o = at(p); foot(o)?.let { line(o, it, Pal.red, 2f, dashed = true) }
-                    if (marks.clubDnFilled) dot(o, Pal.red, 7f, dashed = true) else dot(o, Pal.red, 7f)
-                    dnLabel?.let { chip(it, o.x - 16.dp.toPx(), o.y - 22.dp.toPx(), Pal.red, 1) } }
+                val label = "${f.short} · ${f.value} ${f.detail.substringBefore(' ')}"
+                if (f.key == "clubPlaneBack") {
+                    marks?.clubUp?.let { p -> val o = at(p); foot(o)?.let { line(o, it, Pal.green, 2f, dashed = true) }; dot(o, Pal.green, 7f, hollow = true, dashed = marks.clubUpFilled)
+                        chip(label, o.x - 16.dp.toPx(), o.y + 26.dp.toPx(), Pal.green, 1) }
+                } else {
+                    marks?.clubDn?.let { p -> val o = at(p); foot(o)?.let { line(o, it, Pal.red, 2f, dashed = true) }
+                        if (marks.clubDnFilled) dot(o, Pal.red, 7f, dashed = true) else dot(o, Pal.red, 7f)
+                        chip(label, o.x - 16.dp.toPx(), o.y - 22.dp.toPx(), Pal.red, 1) }
+                }
                 pl?.let { (_, end) -> chip("Plane line at address", end.x + 10.dp.toPx(), end.y + 16.dp.toPx(), Pal.plane) }
             }
             "earlyExtension" -> {

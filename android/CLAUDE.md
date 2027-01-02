@@ -810,3 +810,97 @@ is measured (target under 30 s, a guess).
   (ProRanges.kt, irons) rounded as the cards show them: spine tilt 29 to
   39, shaft angle 47 to 56, hips toward ball -5.9 to 14.2. Phone, short
   7-iron clip: all three cards "In pro range" with the GolfDB source.
+  Over the top, research (2027-01-01, report in the workspace folder
+  reports/, outside the repo): no published pro range uses the app's
+  definition. Nearest: deWiz Transition (hand path, 3D: tour average 0,
+  good players within about 1 in) and Sportsbox DTL club-hand averages
+  (no spread). Of the 77 GolfDB iron swings, 36 are already slow motion
+  (downswing about 30 file frames, so about 4x slow). Checked by eye on 8:
+  the club is sharp at the top and halfway down, but the clubhead model
+  puts it on a visor, in the sky or nowhere. So the model, not the frame
+  rate, is what fails; a range needs a model trained on pro frames.
+- Clubhead model v3 (2027-01-01): v2 crops plus 835 pro crops from 36 GolfDB
+  iron swings (31 players), labelled by script and checked by eye (528 OK,
+  208 moved, 99 not visible, 83 left out: blur, dark golfer, club toward the
+  camera). 2,128 crops; same net and settings; 150 passes, 94 min on AC
+  power (about 5 h on battery). Test run with 5 pros held out (147 crops):
+  median 35.3 -> 2.4 crop px, within 16 px 33% -> 87%, visible/hidden right
+  89 -> 92%. club_v3.onnx in the app (kept in the workspace folder
+  clubmodel_v3, not the repo). The 77 pro swings re-run on the phone (24 min):
+  the clubhead-at-address-above-hands failure went from 15 swings to 0;
+  shaft angle now 77 swings, 45.4 to 56.0 (was 47.0 to 55.9 on 61). Over the
+  top now 36 swings, 20 players, -30 to +32 (median 2; v2 -103 to +178),
+  all LOW (below 100 fps). Checked by eye at hands hip height both ways
+  (PC guess of the frames, not the app's exact ones): about half the 36
+  look wrong, mostly going back (ring on the thigh, the hands or the ground
+  while the club points up). So no over-the-top range yet. Not yet done:
+  the app's own marks for those frames, and labels at hip height.
+- Over-the-top moments moved (2027-01-01): club plane back/down are now read
+  when the hands pass a third of the way from hip height to the lead
+  shoulder (was hip height). At hip height a pro's club often points at the
+  camera and hides behind the hands; at the lead shoulder it points up and
+  leaves the cropped pro picture. Share of the 77 pro swings with the
+  clubhead clear of the hands and in the picture (back/down): hips 49/45,
+  1/3 58/63, 1/2 52/68, shoulder 32/65. v3 numbers at the new level: over
+  the top on 50 swings, -52 to +35 (all LOW), not yet trusted.
+  Model v4 labels: 770 clubhead guesses at those moments (crossing frame,
+  +-2, +-4) checked by eye: 507 kept, 263 left out (dark golfers, blur,
+  club hidden, wrong guesses). v4 = v3 crops + these (2,635 crops);
+  training started, test run holds out all swings of 5 pros.
+  v4 result: test run (5 pros held out) median 1.7 crop px, within 16 px
+  90%, visible/hidden right 96.8% (v3 2.4 / 87% / 92%). Final model
+  (club_v4.onnx, workspace folder clubmodel_v4) now in the app. 77 pro
+  swings re-run on the phone (about 25 min): other numbers moved under 1.
+  Over the top on 52 swings, 28 players, -49 to +31 % torso, median -14
+  (all LOW, below 100 fps). Checked by eye on the app's own marks (sheets
+  of 57 swings): about 85% of rings on the clubhead both ways (v3 about
+  half). Wrong: ring on the thigh or hip coming down (3 swings), in the
+  sky (2), on the background (1). Without those 6: 24 players, -45 to +30,
+  median -19. Pros come down lower (shallower) than they went back at the
+  same hand height.
+  User's own swings re-measured at the new moments (PC, older v1/v2
+  tracks, 15 swings: 7/9-iron reference set, 5-iron, mixed): over the top
+  27 to 77, mostly 55 to 77, MEDIUM, so the card says "work on". But
+  coming down they sit +27 to +56 (pros p10-p90 +10 to +86, median +36),
+  inside the pro spread; going back they sit -49 to +23, mostly -14 to -31
+  (pros -17 to +81, median +52). So the gap is an inside (low) takeaway,
+  not the club coming down high, and the card's drill (downswing) may be
+  the wrong fix. Pro back/down spreads are wide; all pro values LOW.
+  So (user, 2027-01-01: "Yes, split it") the over-the-top card is now two
+  cards, "Club going back" and "Club coming down" (Findings.kt, new moment
+  GOING_BACK), each judged on its own GolfDB range (ProRanges.kt, irons,
+  same 6 swings left out): going back -15 to 83 % torso (26 players, 51
+  swings), coming down 13 to 82 (28 players, 66 swings). Fixes: under the
+  line going back -> keep the clubhead outside the hands to shaft level;
+  above coming down -> trail elbow drop; other sides no drill. Over the top
+  is still measured (All numbers) but has no card or range. Found on the
+  way: a ProRange with a note is treated as a guide and never judges, so
+  the first over-the-top range (with a note) never reached the card.
+  Phone (short 7-iron clip, 2027-01-01): both cards show with range and
+  source, tapping jumps to Backswing +0.27 s / Downswing +0.84 s; going
+  back -7 (in range), coming down +43 (in range). Card numbers now signed.
+  Side finding: v4 changes this clip's tempo from 2.9 to 2.3 (backswing
+  0.72 -> 0.63 s), so the tempo card now says "below pro range". Clubhead
+  starts moving about 0.90 s; v4 track goes up and over the head (slow
+  near 1.27 s) and is slowest again near 1.53 s. Checked on frames
+  (2027-01-01): clubhead on the ball until about 0.90 s, then creeps back
+  (moved clearly by 0.98); the 1.27 s slow point is not the top; the
+  clubhead turns in the picture about 1.56 s and the shaft looks shortest
+  (pointing away) about 1.58 s, lengthening again by 1.61; clubhead at the
+  ball 1.800 to 1.808 s. App: start 0.907, top 1.540 (middle of the slow
+  stretch 1.503 to 1.578), impact about 1.81. By eye the tempo is 2.5 to
+  3.2 depending on the exact start and top; the app's 2.34 reads low
+  because its top is 25 to 40 ms early. Tried: top = sharpest turn of the
+  clubhead's direction within the slow stretch: this clip only 2.34 ->
+  2.44, the user's other 16 swings moved -0.3 to +0.4 unchecked, pros
+  barely (few frames). Undone. Tempo is good to about +-0.3, not +-0.1.
+  Tops marked by eye (2027-01-01, scratch top_sheet.py, frames every 8 ms
+  around the app's top, user's v2-era tracks): the real top (club stops
+  going back, shaft shortest before it lengthens coming down) was 25 to
+  50 ms after the app's top on all 5 checked (7-iron 1, 9-iron 3, 5-iron
+  3, mixed 2, short clip). Second rule tried: farthest clubhead point
+  along its direction 60 ms before the slow stretch. Moved tops -12 to
+  +63 ms on 16 user swings (tempo +0.33 on average, up to 4.7), the short
+  clip only +8 ms, and 15 of 77 pro swings up to 8.1. Undone too. Eye
+  marks at 8 ms steps are themselves rough; a better truth set would be
+  the user clicking the top frame in a review page.

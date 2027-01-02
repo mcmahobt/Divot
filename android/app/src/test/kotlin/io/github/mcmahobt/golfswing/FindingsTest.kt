@@ -18,23 +18,47 @@ class FindingsTest {
     private fun m(key: String, v: Double, c: Confidence = Confidence.HIGH) = Measurement(key, key, v, "", c, "")
 
     /** Numbers like the 7-iron test swing (2026-12-30). */
-    private fun swing(tempo: Double = 2.85, back: Double = 0.72, c: Confidence = Confidence.HIGH) = listOf(
+    private fun swing(tempo: Double = 2.85, back: Double = 0.72, c: Confidence = Confidence.HIGH, back0: Double = 30.0) = listOf(
         m("backswingS", back, c), m("downswingS", back / tempo, c), m("tempoRatio", tempo, c),
         m("spineTiltAddress", 29.0), m("earlyExtension", -0.7, Confidence.MEDIUM), m("clubPlaneAngle", 53.1, Confidence.MEDIUM),
-        m("clubPlaneBack", -24.8, Confidence.MEDIUM), m("clubPlaneDown", 25.1, Confidence.LOW), m("overTheTop", 49.9, Confidence.LOW),
+        m("clubPlaneBack", back0, Confidence.MEDIUM), m("clubPlaneDown", 25.1, Confidence.LOW), m("overTheTop", 49.9, Confidence.LOW),
     )
 
     @Test
-    fun insideProRangesMatchAndOverTheTopHasNoRange() {
-        val f = Findings.build(swing(), Club.IRON, null)
-        assertEquals(listOf("tempoRatio", "earlyExtension", "spineTiltAddress", "clubPlaneAngle", "overTheTop"), f.map { it.key })
-        assertTrue(f.take(4).all { it.status == FindingStatus.MATCHES && !it.fromReference })
-        assertEquals("Keep this tempo. Nothing to change.", f[0].recommendation)
-        assertEquals("GolfDB tour pros", f[2].range?.short)
-        val ott = f[4]
-        assertTrue(ott.status == FindingStatus.NO_RANGE && ott.recommendation.startsWith("None yet") && !ott.isDrill)
-        assertEquals("Nothing outside a pro range", Findings.summary(f))
-        assertEquals(listOf("Going back" to "25 under", "Coming down" to "25 above"), ott.parts)
+    fun insideProRangesMatchAndLowConfidenceClubIsNotJudged() {
+        // Going back 24.8 under the line is below the pros' -15 to 83: work on, with the takeaway drill.
+        val f = Findings.build(swing(back0 = -24.8), Club.IRON, null)
+        assertEquals(listOf("clubPlaneBack", "tempoRatio", "earlyExtension", "spineTiltAddress", "clubPlaneAngle", "clubPlaneDown"), f.map { it.key })
+        val back = f[0]
+        assertEquals(FindingStatus.WORK_ON, back.status)
+        assertEquals(1, back.rank)
+        assertTrue(back.isDrill && back.recommendation.startsWith("Take the club back"))
+        assertEquals("\u221225", back.value)
+        assertEquals("under the plane line", back.detail)
+        assertTrue(f.subList(1, 5).all { it.status == FindingStatus.MATCHES && !it.fromReference })
+        assertEquals("Keep this tempo. Nothing to change.", f[1].recommendation)
+        assertEquals("GolfDB tour pros", f[3].range?.short)
+        assertEquals(FindingStatus.LOW_CONFIDENCE, f[5].status)
+        assertEquals("1 to work on", Findings.summary(f))
+    }
+
+    @Test
+    fun comingDownHighGetsTheElbowDrill() {
+        val f = Findings.build(swing().map {
+            when (it.key) { "clubPlaneDown" -> m("clubPlaneDown", 90.0, Confidence.MEDIUM); else -> it }
+        }, Club.IRON, null)
+        assertEquals("clubPlaneDown", f[0].key)
+        assertTrue(f[0].recommendation.contains("trail elbow"))
+        assertEquals(FindingStatus.MATCHES, f.first { it.key == "clubPlaneBack" }.status)
+    }
+
+    @Test
+    fun missingClubheadShowsNotMeasured() {
+        val f = Findings.build(swing().filter { it.key != "clubPlaneDown" }, Club.IRON, null)
+        val dn = f.last()
+        assertEquals("clubPlaneDown", dn.key)
+        assertEquals(FindingStatus.NOT_MEASURED, dn.status)
+        assertTrue(dn.why.contains("coming down"))
     }
 
     @Test

@@ -5,11 +5,11 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
 
-enum class FindingStatus { WORK_ON, MATCHES, NO_RANGE, LOW_CONFIDENCE }
+enum class FindingStatus { WORK_ON, MATCHES, NO_RANGE, LOW_CONFIDENCE, NOT_MEASURED }
 
 /** The moment of the swing a finding is shown at on the film. */
 enum class FindingMoment(val label: String) {
-    CLUB_START("Address"), ADDRESS("Address"), TOP("Top"), COMING_DOWN("Coming down"), IMPACT("Impact"),
+    CLUB_START("Address"), ADDRESS("Address"), TOP("Top"), GOING_BACK("Going back"), COMING_DOWN("Coming down"), IMPACT("Impact"),
 }
 
 /**
@@ -49,7 +49,7 @@ data class Finding(
  */
 object Findings {
     /** Cards in this order (within each group), from the brief's "OK to score" list. */
-    val KEYS = listOf("tempoRatio", "overTheTop", "earlyExtension", "spineTiltAddress", "clubPlaneAngle")
+    val KEYS = listOf("tempoRatio", "clubPlaneBack", "clubPlaneDown", "earlyExtension", "spineTiltAddress", "clubPlaneAngle")
     const val MAX_LEAD = 2
 
     private const val NO_RANGE_REC = "None yet. There is no pro range for this, so the app does not call it good or bad. " +
@@ -59,7 +59,7 @@ object Findings {
     fun build(list: List<Measurement>, club: Club?, refs: ReferenceSet?): List<Finding> {
         val byKey = list.associateBy { it.key }
         val raw = KEYS.mapNotNull { key ->
-            val m = byKey[key] ?: return@mapNotNull null
+            val m = byKey[key] ?: return@mapNotNull notMeasured(key, byKey)?.let { it to 0.0 }
             val pro = ProRanges.forKey(key, club)?.takeIf { it.note.isEmpty() }
             val ref = if (pro == null && club != null) refs?.range(club, key) else null
             make(m, byKey, club, pro ?: ref, fromReference = pro == null && ref != null)
@@ -68,7 +68,30 @@ object Findings {
         val work = raw.filter { it.first.status == FindingStatus.WORK_ON }.sortedByDescending { it.second }
         val ranked = work.mapIndexed { i, (f, _) -> if (i < MAX_LEAD) f.copy(rank = i + 1) else f }
         fun group(s: FindingStatus) = raw.filter { it.first.status == s }.map { it.first }
-        return ranked + group(FindingStatus.MATCHES) + group(FindingStatus.NO_RANGE) + group(FindingStatus.LOW_CONFIDENCE)
+        return ranked + group(FindingStatus.MATCHES) + group(FindingStatus.NO_RANGE) + group(FindingStatus.LOW_CONFIDENCE) +
+            group(FindingStatus.NOT_MEASURED)
+    }
+
+    /**
+     * A card for a number the swing has no value for, saying why, instead of leaving the card out.
+     * Only the clubhead against the plane line for now: it needs the clubhead tracked at that
+     * moment, so it is the one most often missing. Null for the others (they are still left out).
+     */
+    private fun notMeasured(key: String, all: Map<String, Measurement>): Finding? {
+        val back = key == "clubPlaneBack"
+        if (!back && key != "clubPlaneDown") return null
+        val way = if (back) "going back" else "coming down"
+        val why = if (all["clubPlaneAngle"] == null) "The clubhead or hands were not seen clearly at address, so there is no plane line to measure from."
+            else "The clubhead was not tracked $way, when the hands were a little above hip height."
+        val title = if (back) "Club going back" else "Club coming down"
+        val m = Measurement(key, title, Double.NaN, "% torso", Confidence.LOW, why, why)
+        return Finding(
+            key, title, if (back) "Going back" else "Coming down", "\u2014", "", "not measured on this swing", emptyList(), m, null, false,
+            FindingStatus.NOT_MEASURED, null,
+            "None. $why Filming in good light with the whole club in the picture helps.", false,
+            "Where the clubhead is against the blue plane line $way. It could not be measured on this swing: $why",
+            if (back) FindingMoment.GOING_BACK else FindingMoment.COMING_DOWN,
+        )
     }
 
     /** One line for the top of the findings. */
@@ -130,19 +153,27 @@ object Findings {
                     }
                 }
             }
-            "overTheTop" -> {
-                title = "Over the top"; short = "Over the top"; unit = "% torso"; moment = FindingMoment.COMING_DOWN
-                detail = "coming down minus going back"
-                fun side(v: Double) = String.format(Locale.US, "%.0f %s", abs(v), if (v < 0) "under" else "above")
-                val upV = all["clubPlaneBack"]?.value
-                val dnV = all["clubPlaneDown"]?.value
-                if (upV != null && dnV != null) parts = listOf("Going back" to side(upV), "Coming down" to side(dnV))
-                why = "Where the clubhead is against the blue plane line when your hands pass hip height, coming down minus going back. " +
-                    "Positive means the club came down above where it went back, the usual sign of coming over the top." +
-                    (if (upV != null && dnV != null) " Going back it was ${side(upV)} the line; coming down, ${side(dnV)}." else "")
+            "clubPlaneBack", "clubPlaneDown" -> {
+                val back = m.key == "clubPlaneBack"
+                title = if (back) "Club going back" else "Club coming down"
+                short = if (back) "Going back" else "Coming down"
+                moment = if (back) FindingMoment.GOING_BACK else FindingMoment.COMING_DOWN
+                value = num(m.value); unit = "% torso"
+                detail = (if (m.value < 0) "under" else "above") + " the plane line"
+                val other = all[if (back) "clubPlaneDown" else "clubPlaneBack"]?.value
+                fun side(v: Double) = String.format(Locale.US, "%.0f%% of your torso length %s", abs(v), if (v < 0) "under" else "above")
+                why = "Where the clubhead is against the blue plane line (the shaft at address) when your hands are a little above hip height " +
+                    (if (back) "going back" else "coming down") + ". Pros' clubs are usually well above the line at this point both ways, " +
+                    "and come down a little lower than they went back. " +
+                    (if (back) "Going back under the line means the club was taken inside; far above means it was lifted or taken outside."
+                    else "Coming down far above the line is the usual sign of coming over the top; under it means the club dropped inside.") +
+                    " Yours was ${side(m.value)} the line" +
+                    (if (other != null) ", and ${side(other)} it ${if (back) "coming down" else "going back"}." else ".") +
+                    " Camera height and aim move this number, so film from hand height, pointing down the target line."
                 if (status == FindingStatus.MATCHES) rec = "Nothing to change."
                 if (status == FindingStatus.WORK_ON) {
-                    if (!below) { drill = true; rec = "Start down by letting your trail elbow drop toward your trail hip, so the club comes down under where it went back." }
+                    if (back && below) { drill = true; rec = "Take the club back so the clubhead stays outside your hands until the shaft is level with the ground. A club laid on the ground along your toes helps you see it." }
+                    else if (!back && !below) { drill = true; rec = "Start down by letting your trail elbow drop toward your trail hip, so the club comes down lower than it went back." }
                     else rec = "No drill suggested for this side yet. Compare your film with a reference swing."
                 }
             }

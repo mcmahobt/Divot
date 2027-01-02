@@ -215,6 +215,7 @@ fun ReviewScreen(
             FindingMoment.CLUB_START -> dd.iStart
             FindingMoment.ADDRESS -> win(marks?.address) ?: dd.iStart
             FindingMoment.TOP -> dd.iTop
+            FindingMoment.GOING_BACK -> win(marks?.up) ?: ((dd.iStart + dd.iTop) / 2)
             FindingMoment.COMING_DOWN -> win(marks?.dn) ?: ((dd.iTop + dd.iImpact) / 2)
             FindingMoment.IMPACT -> dd.iImpact
         }
