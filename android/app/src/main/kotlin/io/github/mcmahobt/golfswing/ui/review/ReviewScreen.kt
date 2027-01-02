@@ -291,7 +291,10 @@ fun ReviewScreen(
                             Text(selected.title, color = findingColor(selected), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
                         }
                     }
-                    if (d.slow) Glass {
+                    if (d.clubWrong) Glass {
+                        Text("Club tracking looked wrong on this swing: trace hidden, club numbers not judged", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                    if (d.slow && !d.clubWrong) Glass {
                         Text("Low frame rate: club path is an estimate", color = Pal.amber, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                     }
                 }

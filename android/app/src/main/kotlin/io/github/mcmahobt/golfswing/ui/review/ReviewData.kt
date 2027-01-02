@@ -54,10 +54,19 @@ internal class ReviewData(
     val slow: Boolean,
     /** Shaft angle at address from the measurements, if measured. */
     val planeDeg: Double?,
+    /** Clubhead points that failed the sanity check (left out of the drawing), and whether the whole track is wrong. */
+    val clubCheck: io.github.mcmahobt.golfswing.club.ClubCheck.Result,
 ) {
+    /** The track looked wrong: no trace is drawn and the film says so. */
+    val clubWrong get() = clubCheck.wrong
     val n get() = realUs.size
     /** The trace as drawn: [track] with every hole bridged by a smooth curve, so it never breaks. */
-    val line: Array<TrackedClub?> by lazy { io.github.mcmahobt.golfswing.club.ClubTrack.bridged(track, aspect, iImpact, realUs, poses.map { it?.club }) }
+    val line: Array<TrackedClub?> by lazy {
+        if (clubWrong) arrayOfNulls(track.size)
+        else io.github.mcmahobt.golfswing.club.ClubTrack.bridged(
+            Array(track.size) { if (clubCheck.bad[it]) null else track[it] }, aspect, iImpact, realUs, poses.map { it?.club },
+        )
+    }
     private val tStart = realUs[iStart]
     private val tTop = realUs[iTop]
     private val tFinish = realUs[iFinish]
@@ -119,6 +128,8 @@ internal class ReviewData(
             var iEnd = nearest(real, real[iFinish] + 300_000L)
             while (iEnd > iStart && track[iEnd] == null) iEnd--
             val slow = ClubTrack.fps(info.realTimesUs, from, to) < ClubTrack.MIN_FULL_FPS
+            val check = io.github.mcmahobt.golfswing.club.ClubCheck.check(track, raw, aspect, iAddress)
+            if (check.badCount > 0) Log.i("SwingTiming", "Club check: ${check.badCount} impossible points, longest run ${check.longestRun}, wrong=${check.wrong}")
 
             Log.i(
                 "SwingTiming",
@@ -126,7 +137,7 @@ internal class ReviewData(
             )
             return ReviewData(
                 from, to, real, file, raw, track, aspect, iStart, iTop, iImpact, iFinish, iEnd, slow,
-                list?.firstOrNull { it.key == "clubPlaneAngle" }?.value,
+                list?.firstOrNull { it.key == "clubPlaneAngle" }?.value, check,
             )
         }
     }

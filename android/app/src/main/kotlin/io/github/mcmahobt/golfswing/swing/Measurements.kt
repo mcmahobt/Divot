@@ -104,6 +104,24 @@ object Measurements {
 
     private fun analyze(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e0: SwingEvents, sink: MarksSink?): List<Measurement> {
         val run = clubRun(poses, t, w, h, e0)
+        // A clubhead track that followed something else (see ClubCheck) is not used to judge anything.
+        // Checked over the whole drawn trace (to 300 ms after the finish): a person walking through
+        // often shows up after impact, beyond the part the numbers use.
+        val clubWrong = run != null && run.from < e0.address && run.let { r ->
+            val to2 = (e0.finish until poses.size).lastOrNull { t[it] - t[e0.finish] <= 300_000L } ?: r.to
+            val times = LongArray(to2 - r.from + 1) { t[r.from + it] }
+            val wide = ClubTrack.track((r.from..to2).map { poses[it]?.club }, times, w / h, t[e0.impact])
+            io.github.mcmahobt.golfswing.club.ClubCheck.check(wide, (r.from..to2).map { poses[it] }, w / h, e0.address - r.from).wrong
+        }
+        val list = analyzeWith(poses, t, w, h, e0, sink, run)
+        if (!clubWrong) return list
+        val why = "The clubhead track looked wrong on this swing (it jumped or went farther from the hands than a club can reach, " +
+            "for example when someone walks through the picture), so club numbers are not judged."
+        val byClub = setOf("backswingS", "downswingS", "tempoRatio", "clubPlaneBack", "clubPlaneDown", "overTheTop", "clubPath")
+        return list.map { if (it.key in byClub) it.copy(confidence = Confidence.LOW, reason = why) else it }
+    }
+
+    private fun analyzeWith(poses: Array<PoseFrame?>, t: LongArray, w: Float, h: Float, e0: SwingEvents, sink: MarksSink?, run: ClubRun?): List<Measurement> {
         // Impact where the clubhead reaches the ball, not where the hands bottom out (2026-12-31).
         val e = run?.impact?.let { e0.copy(impact = it) } ?: e0
         sink?.impact = e.impact

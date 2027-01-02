@@ -921,3 +921,19 @@ is measured (target under 30 s, a guess).
   marks. Phone: course driver clip 3 found and measured as Driver in 18
   s; the cards were not read on screen (the phone was in use). Woods,
   wedges and putting still have no ranges.
+- Wrong club track check (2027-01-01, user: a clearly wrong track "needs to
+  be discarded and alerted"). club/ClubCheck.kt: a point is impossible if
+  the clubhead is more than 1.6 x the address hands-to-clubhead length from
+  the hands (perspective gives up to about 1.35 normally) or jumps more
+  than 0.8 of it in one frame. 10 or more such points, or a run of 6, over
+  the whole drawn trace (to 300 ms after the finish) = wrong track: trace
+  hidden, the film says "Club tracking looked wrong on this swing", tempo
+  and club plane numbers set LOW (not judged); body numbers still judged;
+  a few impossible points only leave the drawing. Case: 5-iron range clip
+  swing 3 (address 57.0 s), a person walks through after impact and the
+  track followed them (38 points, runs to 13). PC (ClubCheckCheck,
+  CLUBCHECK_INPUT): flags only that swing (in both the new and an older
+  run) among 23 swings; good swings had 0 to 7 points, runs of 4 or less.
+  Phone: same clip, only that swing flagged (25 points, run 7); the note
+  on screen: user checked, "Looks right" (2027-01-01). Untested on other failures (club lost
+  in bushes, course clips beyond the 3 drivers).
