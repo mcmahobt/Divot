@@ -109,16 +109,21 @@ class FindingsTest {
     }
 
     @Test
-    fun noProRangeForDriverSoNoVerdict() {
+    fun driverHasPostureRangesOnly() {
         val f = Findings.build(swing(tempo = 2.0), Club.DRIVER, null)
-        assertTrue(f.all { it.status == FindingStatus.NO_RANGE })
+        // Spine tilt 29 is inside the driver range 22 to 36; shaft angle 53 is above 38 to 46.
+        assertEquals(FindingStatus.MATCHES, f.first { it.key == "spineTiltAddress" }.status)
+        assertEquals(FindingStatus.WORK_ON, f.first { it.key == "clubPlaneAngle" }.status)
+        assertEquals(FindingStatus.NO_RANGE, f.first { it.key == "tempoRatio" }.status)
+        assertTrue(f.filter { it.key.startsWith("clubPlane") && it.key != "clubPlaneAngle" }.all { it.status != FindingStatus.WORK_ON && it.status != FindingStatus.MATCHES })
+        assertEquals(FindingStatus.NO_RANGE, Findings.build(swing(), Club.WOOD, null).first { it.key == "spineTiltAddress" }.status)
     }
 
     @Test
     fun referenceRangesRankByHowFarOutside() {
-        // Driver has no pro range, so five filmed golfers set it: hips 0 to 4, spine tilt 27 to 34.
+        // Woods have no pro range, so five filmed golfers set it: hips 0 to 4, spine tilt 27 to 34.
         val entries = (0 until 5).map { i ->
-            Entry(Club.DRIVER, "g$i", GolferLevel.CLUB_PRO, mapOf("earlyExtension" to i.toDouble(), "spineTiltAddress" to 27.0 + i * 1.75))
+            Entry(Club.WOOD, "g$i", GolferLevel.CLUB_PRO, mapOf("earlyExtension" to i.toDouble(), "spineTiltAddress" to 27.0 + i * 1.75))
         }
         val refs = ReferenceRanges.fromEntries(entries)
         val list = swing().map {
@@ -127,7 +132,7 @@ class FindingsTest {
         // For irons the GolfDB pro range wins over the reference golfers.
         val iron = Findings.build(list, Club.IRON, ReferenceRanges.fromEntries(entries.map { Entry(Club.IRON, it.golfer, it.level, it.values) }))
         assertFalse(iron.first { it.key == "spineTiltAddress" }.fromReference)
-        val f = Findings.build(list, Club.DRIVER, refs)
+        val f = Findings.build(list, Club.WOOD, refs)
         assertEquals("earlyExtension", f[0].key)
         assertEquals(1, f[0].rank)
         assertTrue(f[0].fromReference)

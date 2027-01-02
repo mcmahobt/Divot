@@ -904,3 +904,20 @@ is measured (target under 30 s, a guess).
   clip only +8 ms, and 15 of 77 pro swings up to 8.1. Undone too. Eye
   marks at 8 ms steps are themselves rough; a better truth set would be
   the user clicking the top frame in a review page.
+- GolfDB driver ranges (2027-01-02, user: "go and build for drivers now").
+  45 YouTube videos (yt-dlp, 720p, picked for most different players),
+  131 down-the-line driver swings, 52 players (62 slow motion); every
+  swing checked by eye at address, top, impact and finish (all right).
+  Phone batch 131 swings in about 25 min (paused once when the phone
+  locked). Ranges (player medians, 10th to 90th percentile, LOW left
+  out): spine tilt 21.8 to 35.7 deg (52 players), shaft angle 37.7 to
+  46.1 (49), hips toward ball -2.8 to 16.4 % torso (49), knee bend 15 to
+  34, tilt change -13.4 to 0.9. In ProRanges.kt for Driver (rounded 22 to
+  36, 38 to 46, -2.8 to 16.4). Not added: club going back / coming down
+  (all LOW; checked 44 swings' marks by eye: the clubhead ring was off
+  the driver head on about half, model trained mostly on irons), tempo
+  (no published driver range; GolfDB tempo all LOW below 100 fps). A
+  left-handed pro (GolfDB 241/242) got a mirrored plane line and right
+  marks. Phone: course driver clip 3 found and measured as Driver in 18
+  s; the cards were not read on screen (the phone was in use). Woods,
+  wedges and putting still have no ranges.

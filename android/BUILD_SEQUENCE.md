@@ -124,7 +124,10 @@ swings list, delete original.
       toward ball -5.9 to +14.2 % torso. Clubhead vs plane line (2027-01-01,
       clubhead model v4 trained on pro frames), judged as two cards:
       going back -15 to 83, coming down 13 to 82 % torso (26 and 28
-      players; rough, pro clips under 100 fps); not yet seen on the phone. In the
+      players; rough, pro clips under 100 fps); not yet seen on the phone.
+      Driver (2027-01-02, 131 GolfDB swings, 52 players): spine tilt 22
+      to 36, shaft angle 38 to 46, hips toward ball -2.8 to 16.4; no
+      club plane or tempo range for driver yet. In the
       app's cards (rounded: 29 to 39, 47 to 56, -5.9 to 14.2); checked on
       the phone with the short 7-iron clip: all three "In pro range"
 - [ ] You: film strong players (plan below)

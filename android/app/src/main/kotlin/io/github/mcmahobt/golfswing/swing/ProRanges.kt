@@ -61,9 +61,25 @@ object ProRanges {
         "backswingS" to ProRange(0.7, 0.8, YALE_WHO, YALE, "Their backswings cluster around this: a guide, not a strict range.", "Yale 2006"),
     )
 
+    // Driver (2027-01-02): 131 GolfDB down-the-line driver swings, 52 players, same pipeline and rules
+    // (LOW left out). Unrounded: spine tilt 21.8 to 35.7, shaft angle 37.7 to 46.1, hips -2.8 to 16.4.
+    // No club plane ranges: the clubhead model (trained mostly on irons) missed the driver head on
+    // about half the swings checked by eye. No tempo range: the Yale numbers are for a 5-iron.
+    private const val GOLFDB_DRIVER = "GolfDB (McNally and others, 2019, arXiv 1903.06528): tour players' swings from YouTube, " +
+        "with the swing moments marked by its authors. 131 down-the-line driver swings run through this app's own tracking " +
+        "and measurements (2027-01-02). Middle 80% of players, each player's median. Camera height and angle vary " +
+        "between these videos, which widens the range a little."
+
+    private val DRIVER = mapOf(
+        "spineTiltAddress" to ProRange(22.0, 36.0, "52 PGA and LPGA Tour players (driver), 131 swings", GOLFDB_DRIVER, short = GOLFDB_SHORT),
+        "clubPlaneAngle" to ProRange(38.0, 46.0, "49 PGA and LPGA Tour players (driver), 121 swings", GOLFDB_DRIVER, short = GOLFDB_SHORT),
+        "earlyExtension" to ProRange(-2.8, 16.4, "49 PGA and LPGA Tour players (driver), 122 swings", GOLFDB_DRIVER, short = GOLFDB_SHORT),
+    )
+
     /** Range for [key], or null. [club] null = not chosen yet: the iron range is shown, labelled with its club. */
     fun forKey(key: String, club: Club?): ProRange? = when (club) {
         null, Club.IRON -> IRONS[key]
+        Club.DRIVER -> DRIVER[key]
         else -> null
     }
 }
